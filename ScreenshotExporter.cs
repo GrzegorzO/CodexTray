@@ -52,6 +52,7 @@ internal static class ScreenshotExporter
             RenderTaskTooltipGallery(outputDirectory, snapshot);
             RenderFinishedAgentGallery(outputDirectory, snapshot);
             RenderBarTextPreview(outputDirectory);
+            RenderTokenLimitPreview(Path.Combine(outputDirectory, "token-limit-sound.png"));
             TokenReportForm.ExportPreview(Path.Combine(outputDirectory, "usage-report.png"));
             return 0;
         }
@@ -60,6 +61,30 @@ internal static class ScreenshotExporter
             Console.Error.WriteLine(exception);
             return 1;
         }
+    }
+
+    internal static void RenderTokenLimitPreview(string path)
+    {
+        // Use the real menu builder with synthetic preferences, without reading or writing settings.
+        using var root = new ContextMenuStrip();
+        using var item = TrayApplicationContext.CreateSoundMenu("Token limit sound", AgentCompletionSound.Choices,
+            () => "06_confirmation_short", _ => { }, Path.Combine(Path.GetTempPath(), "CodexTray-preview", "custom-token-limit.wav"),
+            () => string.Empty, _ => { }, string.Empty, (_, _) => { });
+        root.Items.Add(item);
+        var menu = item.DropDown;
+        menu.PerformLayout();
+        menu.Size = menu.PreferredSize;
+        using var menuImage = new Bitmap(menu.Width, menu.Height);
+        menu.DrawToBitmap(menuImage, menu.ClientRectangle);
+        using var preview = new Bitmap(Math.Max(520, menu.Width + 32), menu.Height + 104);
+        using var graphics = Graphics.FromImage(preview);
+        graphics.Clear(Color.FromArgb(245, 245, 245));
+        using var font = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
+        graphics.DrawString("Display → Token limit sound · static synthetic preview", font, Brushes.Black, 12, 12);
+        graphics.DrawString("5-hour: 1% → 0% remaining · one cue; repeated 0% polls stay silent", font, Brushes.Black, 12, 36);
+        graphics.DrawImageUnscaled(menuImage, 12, 64);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        preview.Save(path, ImageFormat.Png);
     }
 
     private static void RenderBarTextPreview(string outputDirectory)

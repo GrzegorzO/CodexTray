@@ -102,6 +102,11 @@ The custom question WAV is copied separately to
 does not change your custom completion WAV. The same PCM validation and cancel
 behavior applies to both menus. No question text is retained or logged.
 
+Account allowance exhaustion has its own **Display → Token limit sound** menu,
+independent of these task sounds and their minimum runtime. See
+[Token limit sound](../README.md#token-limit-sound) for refresh timing, silent
+startup baselines, and the separately saved custom WAV.
+
 ### Display modes
 
 With two in-progress main tasks, **Icon and number** shows one icon followed by `2`.

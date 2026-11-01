@@ -38,6 +38,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly AgentActivityMonitor _activityMonitor = new();
     private readonly FinishedTaskTracker _finishedTasks = new();
     private readonly AgentCompletionSound _completionSound = new();
+    private readonly TokenLimitAlert _tokenLimitAlert = new();
     private readonly ToolStripMenuItem _agentCounterItem;
     private readonly ToolStripMenuItem _animateAgentsItem;
     private readonly ToolStripMenuItem _synchronizeAgentsItem;
@@ -381,12 +382,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
             () => WidgetSettings.SelectedAgentCompletionSound, value => WidgetSettings.SelectedAgentCompletionSound = value,
             AgentCompletionSound.CustomSoundPath,
             () => WidgetSettings.CustomAgentCompletionSoundName, value => WidgetSettings.CustomAgentCompletionSoundName = value,
-            "Play when a main task stops working. Selecting a sound previews it."));
+            "Play when a main task stops working. Selecting a sound previews it.", _completionSound.Play));
         agentMenu.DropDownItems.Add(CreateSoundMenu("Question sound", AgentCompletionSound.QuestionChoices,
             () => WidgetSettings.SelectedAgentQuestionSound, value => WidgetSettings.SelectedAgentQuestionSound = value,
             AgentCompletionSound.CustomQuestionSoundPath,
             () => WidgetSettings.CustomAgentQuestionSoundName, value => WidgetSettings.CustomAgentQuestionSoundName = value,
-            "Play once for a new structured question prompt. Selecting a sound previews it."));
+            "Play once for a new structured question prompt. Selecting a sound previews it.", _completionSound.Play));
         var minimumLifetimeMenu = new ToolStripMenuItem("Minimum runtime for completion sound");
         var lifetimeItems = new Dictionary<AgentSoundMinimumLifetime, ToolStripMenuItem>();
         foreach (var minimum in Enum.GetValues<AgentSoundMinimumLifetime>())
@@ -408,6 +409,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
         agentMenu.DropDownItems.Add(minimumLifetimeMenu);
         displayMenu.DropDownItems.Add(agentMenu);
+        displayMenu.DropDownItems.Add(CreateSoundMenu("Token limit sound", AgentCompletionSound.Choices,
+            () => WidgetSettings.SelectedTokenLimitSound, value => WidgetSettings.SelectedTokenLimitSound = value,
+            AgentCompletionSound.CustomTokenLimitSoundPath,
+            () => WidgetSettings.CustomTokenLimitSoundName, value => WidgetSettings.CustomTokenLimitSoundName = value,
+            "Play once when the 5-hour or weekly allowance reaches 0% remaining. Selecting a sound previews it.",
+            _completionSound.Play));
         displayMenu.DropDownItems.Add(new ToolStripSeparator());
         displayMenu.DropDownItems.Add(new ToolStripMenuItem($"Refresh interval: {RefreshIntervalMinutes} minutes")
         {
@@ -476,9 +483,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _ = RefreshActivityAsync();
     }
 
-    private ToolStripMenuItem CreateSoundMenu(string title, IReadOnlyList<CompletionSound> choices,
+    internal static ToolStripMenuItem CreateSoundMenu(string title, IReadOnlyList<CompletionSound> choices,
         Func<string> selected, Action<string> select, string customPath, Func<string> customName,
-        Action<string> saveCustomName, string tooltip)
+        Action<string> saveCustomName, string tooltip, Action<string, string> play)
     {
         var menu = new ToolStripMenuItem(title) { ToolTipText = tooltip };
         var items = new Dictionary<string, ToolStripMenuItem>(StringComparer.Ordinal);
@@ -486,7 +493,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             select(id);
             foreach (var pair in items) { pair.Value.Checked = pair.Key == id; }
-            _completionSound.Play(id, customPath);
+            play(id, customPath);
         }
         foreach (var sound in choices)
         {
@@ -613,6 +620,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
         try
         {
             var newSnapshot = await CodexRateLimitClient.ReadAsync(_shutdown.Token);
+            if (_shutdown.IsCancellationRequested) { return; }
+            // Observe even while muted so enabling a cue does not replay an old limit.
+            if (_tokenLimitAlert.Observe(newSnapshot) && WidgetSettings.SelectedTokenLimitSound != "None")
+            {
+                _completionSound.Play(WidgetSettings.SelectedTokenLimitSound, AgentCompletionSound.CustomTokenLimitSoundPath);
+            }
             var visualChanged = _lastError is not null || !Equals(_snapshot, newSnapshot);
             _snapshot = newSnapshot;
             _lastError = null;

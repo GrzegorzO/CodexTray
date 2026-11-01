@@ -25,6 +25,9 @@ internal sealed class AgentCompletionSound : IDisposable
     internal static string CustomQuestionSoundPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "CodexTray", "sounds", "custom-question.wav");
+    internal static string CustomTokenLimitSoundPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "CodexTray", "sounds", "custom-token-limit.wav");
 
     internal static IReadOnlyList<CompletionSound> QuestionChoices { get; } = new CompletionSound[]
     {

@@ -22,6 +22,10 @@ All notable changes are documented here. This project follows
 
 ### Added
 
+- Separate **Display → Token limit sound** for a 5-hour or weekly allowance
+  reaching 0% remaining, with nine bundled choices, previews, an independent
+  custom PCM WAV, and a silent default. Alerts follow quota refreshes, coalesce
+  simultaneous limits, and stay silent for startup exhaustion and repeated polls.
 - **Show usage report** on both right-click menus: a native, dynamically rebuilt
   per-project token report with custom dates and current/previous 5-hour or weekly
   reset windows. Vertical bars use project colors, icons, and names; clicking a

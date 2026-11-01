@@ -1600,6 +1600,34 @@ internal static class WidgetSettings
         }
     }
 
+    public static string SelectedTokenLimitSound
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(KeyPath);
+            return AgentCompletionSound.ParseSoundId(key?.GetValue("TokenLimitSound"));
+        }
+        set
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(KeyPath, writable: true);
+            key.SetValue("TokenLimitSound", AgentCompletionSound.ParseSoundId(value), RegistryValueKind.String);
+        }
+    }
+
+    public static string CustomTokenLimitSoundName
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(KeyPath);
+            return key?.GetValue("CustomTokenLimitSoundName") as string ?? string.Empty;
+        }
+        set
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(KeyPath, writable: true);
+            key.SetValue("CustomTokenLimitSoundName", value, RegistryValueKind.String);
+        }
+    }
+
     public static AgentSoundMinimumLifetime MinimumAgentSoundLifetime
     {
         get => ReadEnum("AgentSoundMinimumLifetime", AgentSoundMinimumLifetime.ThirtySeconds);

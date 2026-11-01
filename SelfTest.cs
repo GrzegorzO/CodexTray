@@ -19,6 +19,7 @@ internal static class SelfTest
             VerifyAgentActivity();
             VerifyAgentCompletionSounds();
             VerifyQuestionAlerts();
+            VerifyTokenLimitAlerts();
             VerifyCustomCompletionSound();
             VerifyMainTaskCounting();
             VerifyWidgetTextDpi();
@@ -386,6 +387,33 @@ internal static class SelfTest
             stream.Position = stream.Length;
             stream.Write(System.Text.Encoding.UTF8.GetBytes(text));
         }
+    }
+
+    private static void VerifyTokenLimitAlerts()
+    {
+        static UsageSnapshot Snapshot(int? fiveHour, int? weekly) => new(
+            fiveHour is { } five ? new UsageWindow(five, 300, null) : null,
+            weekly is { } week ? new UsageWindow(week, 10080, null) : null, null);
+
+        var alert = new TokenLimitAlert();
+        Assert(!alert.Observe(Snapshot(100, null)), "exhausted allowance on startup establishes a silent baseline");
+        Assert(!alert.Observe(Snapshot(null, 101)), "a newly available exhausted allowance is also silent");
+        Assert(!alert.Observe(Snapshot(null, null)) && !alert.Observe(Snapshot(100, 100)),
+            "missing data does not re-arm an exhausted allowance");
+        Assert(!alert.Observe(Snapshot(99, 100)), "recovering allowance re-arms without alerting");
+        Assert(alert.Observe(Snapshot(100, 100)), "5-hour limit alerts even when weekly is already exhausted");
+        Assert(!alert.Observe(Snapshot(101, 100)), "repeated exhausted polls do not alert");
+        Assert(!alert.Observe(Snapshot(null, 0)) && alert.Observe(Snapshot(null, 100)),
+            "weekly recovery and exhaustion alert independently with the 5-hour window missing");
+        Assert(!alert.Observe(Snapshot(0, 0)) && alert.Observe(Snapshot(100, 100)) &&
+            !alert.Observe(Snapshot(100, 100)), "simultaneous exhaustion produces a single cue");
+        var partial = new TokenLimitAlert();
+        Assert(!partial.Observe(Snapshot(null, null)) && !partial.Observe(Snapshot(99, null)) &&
+            !partial.Observe(Snapshot(null, null)) && partial.Observe(Snapshot(100, null)),
+            "unknown initial data and later gaps preserve an observed available baseline");
+        Assert(AgentCompletionSound.CustomTokenLimitSoundPath != AgentCompletionSound.CustomSoundPath &&
+            AgentCompletionSound.CustomTokenLimitSoundPath != AgentCompletionSound.CustomQuestionSoundPath,
+            "token-limit custom audio has its own managed file");
     }
 
     private static void VerifyAgentCompletionSounds()

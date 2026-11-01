@@ -59,6 +59,19 @@ Custom selection and original filename. Playback uses the managed copy rather
 than relying on the source file remaining available; invalid imports preserve
 the existing copy and preferences.
 
+`TokenLimitAlert` observes successful quota refreshes from `TrayApplicationContext`,
+independently of activity polling and widget visibility. Each allowance maintains
+an in-memory exhausted baseline; only an observed transition from below 100%
+used to at least 100% emits an alert. First observations are silent, missing
+windows and refresh errors preserve the baseline, and a below-limit reading
+re-arms it. Both windows are updated before coalescing their alerts. Monitoring
+continues while muted, so enabling a sound does not replay an old exhaustion.
+The separate `TokenLimitSound` and `CustomTokenLimitSoundName` registry values
+reuse the nine completion choices and PCM import validation, with a dedicated
+`custom-token-limit.wav` managed copy. The default is None with no runtime
+threshold. Playback uses the existing sound channel, where the latest cue wins.
+No additional data source, credential read, or model request is introduced.
+
 `AgentIndicatorRenderer` draws eleven native loading styles, including a robot
 head with blinking eyes, a glowing antenna, and a gentle bob over a slower
 3.6-second cycle. Widgets reserve a separate strip at the selected outer edge

@@ -31,6 +31,14 @@ internal static class Program
             }
             return 0;
         }
+        var tokenLimitPreview = Array.FindIndex(args, argument => argument.Equals("--export-token-limit-preview", StringComparison.OrdinalIgnoreCase));
+        if (tokenLimitPreview >= 0)
+        {
+            ApplicationConfiguration.Initialize();
+            ReportTheme.InitializeNativeMode();
+            ScreenshotExporter.RenderTokenLimitPreview(tokenLimitPreview + 1 < args.Length ? args[tokenLimitPreview + 1] : "token-limit-sound.png");
+            return 0;
+        }
         var reportPreview = Array.FindIndex(args, argument => argument.Equals("--export-report-preview", StringComparison.OrdinalIgnoreCase));
         if (reportPreview >= 0)
         {

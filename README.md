@@ -112,6 +112,7 @@ Right-click either the taskbar widget or notification-area icon:
 | **Display → Label position** | Labels on the left or right |
 | **Display → Show percentages** | Show or hide percentage values |
 | **Display → Percentage position** | Left, centered, or right with collision-free label spacing |
+| **Display → Token limit sound** | None (default), nine bundled sounds, or a separate custom PCM WAV; alert once when either allowance reaches 0% remaining |
 | **Display → Working agents → Show counter when working** | Enable or disable the activity indicator (enabled by default) |
 | **Display → Working agents → Loading icon style** | Eleven activity-icon styles; Robot head by default |
 | **Display → Working agents → Counter position** | Right of all controls (default) or left of all controls |
@@ -284,6 +285,38 @@ These galleries are static previews. See the [working-agent guide](docs/working-
 for every default, all eleven icon styles, compatibility details, and troubleshooting.
 Fullscreen video hides the widget only on the monitor whose taskbar is covered;
 widgets on other visible taskbars should remain steady.
+
+## Token limit sound
+
+On the current main branch, choose **Display → Token limit sound** for a sound
+when the 5-hour or weekly allowance reaches **0% remaining**. It has its own
+saved selection: **None** by default, nine bundled sounds (the completion-sound
+catalog), or **Choose custom WAV file...**. Selecting a sound previews it.
+The custom copy is saved separately to
+`%LOCALAPPDATA%\CodexTray\sounds\custom-token-limit.wav`; invalid files or canceling
+preserve the previous choice. Completion and question selections remain independent.
+
+Detection follows the two-minute quota refresh or **Refresh**, so the alert can
+lag behind Codex. Each allowance must first be observed below 100% used; an
+already exhausted allowance on startup or first discovery stays silent.
+Repeated exhausted readings, missing windows, and refresh errors do not repeat
+or re-arm an alert. Observing usage below 100% re-arms that allowance for the
+next limit. If both reach the limit in one refresh, they share one cue across
+all monitors. The sound works with the widget hidden and has no minimum runtime.
+Audio shares the existing playback channel; a later sound or preview can replace
+one already playing. This detects account allowances, not a chat's context size.
+See [Unreleased](CHANGELOG.md#unreleased) for availability in builds.
+
+![Token limit sound menu, static synthetic preview](docs/images/token-limit-sound.png)
+
+Reproduce this cropped static example without reading account/session data or
+changing preferences:
+
+```powershell
+dotnet run --configuration Release --no-build -- --export-token-limit-preview .\docs\images\token-limit-sound.png
+```
+
+This is a synthetic menu render, not manual desktop or multi-monitor verification.
 
 ## How it works
 
