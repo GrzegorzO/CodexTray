@@ -5,6 +5,16 @@ All notable changes are documented here. This project follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Before a qualifying main-task completion cue, check fresh quota when either
+  allowance last showed 5% remaining or less. Confirmed exhaustion suppresses
+  completion and uses the independent limit alert, without replaying it on the
+  next periodic refresh. The check runs without pausing activity polling;
+  overlapping stops share it, and newer questions or limit alerts cancel the
+  pending completion. Failed reads retain normal completion unless exhaustion
+  was already known. A still-lagging quota response cannot confirm exhaustion.
+
 ### Changed
 
 - One icon per task now keeps finished main-task shortcuts static at 40%

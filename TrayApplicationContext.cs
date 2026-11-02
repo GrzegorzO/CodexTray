@@ -39,6 +39,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly FinishedTaskTracker _finishedTasks = new();
     private readonly AgentCompletionSound _completionSound = new();
     private readonly TokenLimitAlert _tokenLimitAlert = new();
+    private readonly CompletionSoundGate _completionSoundGate = new();
     private readonly ToolStripMenuItem _agentCounterItem;
     private readonly ToolStripMenuItem _animateAgentsItem;
     private readonly ToolStripMenuItem _synchronizeAgentsItem;
@@ -568,13 +569,20 @@ internal sealed class TrayApplicationContext : ApplicationContext
             if (_activityMonitor.NewQuestionCount > 0 && WidgetSettings.SelectedAgentQuestionSound != "None")
             {
                 // One cue per poll across all monitors; questions take priority over completion.
+                _completionSoundGate.SuppressPendingCompletion();
                 _completionSound.Play(WidgetSettings.SelectedAgentQuestionSound, AgentCompletionSound.CustomQuestionSoundPath);
             }
             else if (_activityMonitor.StoppedLifetimes.Any(lifetime =>
                 AgentCompletionSound.Qualifies(lifetime, WidgetSettings.MinimumAgentSoundLifetime)))
             {
-                // Coalesce simultaneous stops into one cue across all monitors.
-                _completionSound.Play(WidgetSettings.SelectedAgentCompletionSound);
+                // Do not hold up activity polling while a low-allowance quota check runs.
+                _ = _completionSoundGate.NotifyStopAsync(_snapshot,
+                    () => RefreshAsync(showErrors: false, waitForPending: true),
+                    () =>
+                    {
+                        var sound = WidgetSettings.SelectedAgentCompletionSound;
+                        if (sound != "None") { _completionSound.Play(sound); }
+                    }, _shutdown.Token);
             }
         }
         catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
@@ -610,21 +618,29 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
-    private async Task RefreshAsync(bool showErrors)
+    private async Task<UsageSnapshot?> RefreshAsync(bool showErrors, bool waitForPending = false)
     {
-        if (!await _refreshLock.WaitAsync(0))
+        if (waitForPending)
         {
-            return;
+            // A stop must get a fresh result even if the regular refresh is already running.
+            await _refreshLock.WaitAsync(_shutdown.Token);
+        }
+        else if (!await _refreshLock.WaitAsync(0))
+        {
+            return null;
         }
 
         try
         {
             var newSnapshot = await CodexRateLimitClient.ReadAsync(_shutdown.Token);
-            if (_shutdown.IsCancellationRequested) { return; }
+            if (_shutdown.IsCancellationRequested) { return null; }
             // Observe even while muted so enabling a cue does not replay an old limit.
-            if (_tokenLimitAlert.Observe(newSnapshot) && WidgetSettings.SelectedTokenLimitSound != "None")
+            if (_tokenLimitAlert.Observe(newSnapshot))
             {
-                _completionSound.Play(WidgetSettings.SelectedTokenLimitSound, AgentCompletionSound.CustomTokenLimitSoundPath);
+                // Also invalidate a pending completion if the regular refresh got here first.
+                _completionSoundGate.SuppressPendingCompletion();
+                var sound = WidgetSettings.SelectedTokenLimitSound;
+                if (sound != "None") { _completionSound.Play(sound, AgentCompletionSound.CustomTokenLimitSoundPath); }
             }
             var visualChanged = _lastError is not null || !Equals(_snapshot, newSnapshot);
             _snapshot = newSnapshot;
@@ -638,10 +654,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 widget.SetSnapshot(_snapshot);
             }
             _notifyIcon.Text = TruncateTooltip(_snapshot.ToTooltip());
+            return newSnapshot;
         }
         catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
         {
-            return;
+            return null;
         }
         catch (Exception exception)
         {
@@ -660,6 +677,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             {
                 ShowDetails(this, EventArgs.Empty);
             }
+            return null;
         }
         finally
         {

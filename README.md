@@ -259,6 +259,8 @@ the current turn, including tool and approval waits. Sound defaults to **None**,
 and the minimum runtime defaults to **30 seconds**. Sounds work with the counter
 or widget hidden. Stops detected in the same activity poll share one cue, and
 historical completions are silent when CodexTray starts. Both preferences are saved.
+If either allowance last showed 5% remaining or less, an eligible completion cue
+waits for a fresh quota check; confirmed exhaustion uses the limit alert instead.
 
 Use **Completion sound → Choose custom WAV file...** to select your own
 uncompressed PCM WAV. CodexTray validates and copies it into
@@ -296,8 +298,19 @@ The custom copy is saved separately to
 `%LOCALAPPDATA%\CodexTray\sounds\custom-token-limit.wav`; invalid files or canceling
 preserve the previous choice. Completion and question selections remain independent.
 
-Detection follows the two-minute quota refresh or **Refresh**, so the alert can
-lag behind Codex. Each allowance must first be observed below 100% used; an
+Detection follows the two-minute quota refresh or **Refresh**. Before an eligible
+completion cue, a main-task stop also triggers a fresh check if either allowance
+last showed **5% remaining or less**, including 0%. This check waits for any
+ongoing refresh to finish, then reads quota again and updates the bars. Activity
+polling continues, and stops during the check share its sound decision.
+Confirmed exhaustion suppresses the completion sound even when the limit sound
+is None; a newly reached limit uses the selected limit sound. A question or limit
+alert during the wait discards the pending completion. Failed reads fall back to
+normal completion unless the last reading was already exhausted. An available or
+still-lagging response also keeps normal completion; a check cannot establish
+the reason a task stopped if quota still reports spare allowance.
+
+Each allowance must first be observed below 100% used; an
 already exhausted allowance on startup or first discovery stays silent.
 Repeated exhausted readings, missing windows, and refresh errors do not repeat
 or re-arm an alert. Observing usage below 100% re-arms that allowance for the

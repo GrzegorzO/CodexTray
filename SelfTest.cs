@@ -20,6 +20,7 @@ internal static class SelfTest
             VerifyAgentCompletionSounds();
             VerifyQuestionAlerts();
             VerifyTokenLimitAlerts();
+            Task.Run(VerifyCompletionSoundGateAsync).GetAwaiter().GetResult();
             VerifyCustomCompletionSound();
             VerifyMainTaskCounting();
             VerifyWidgetTextDpi();
@@ -414,6 +415,96 @@ internal static class SelfTest
         Assert(AgentCompletionSound.CustomTokenLimitSoundPath != AgentCompletionSound.CustomSoundPath &&
             AgentCompletionSound.CustomTokenLimitSoundPath != AgentCompletionSound.CustomQuestionSoundPath,
             "token-limit custom audio has its own managed file");
+    }
+
+    private static async Task VerifyCompletionSoundGateAsync()
+    {
+        static UsageSnapshot Remaining(int? fiveHour, int? weekly) => new(
+            fiveHour is { } five ? new UsageWindow(100 - five, 300, null) : null,
+            weekly is { } week ? new UsageWindow(100 - week, 10080, null) : null, null);
+
+        Assert(!CompletionSoundGate.NeedsQuotaCheck(null) && !CompletionSoundGate.NeedsQuotaCheck(Remaining(null, null)),
+            "unknown allowances do not trigger a low-quota completion check");
+        Assert(!CompletionSoundGate.NeedsQuotaCheck(Remaining(6, 6)) &&
+            CompletionSoundGate.NeedsQuotaCheck(Remaining(5, null)) &&
+            CompletionSoundGate.NeedsQuotaCheck(Remaining(null, 5)) &&
+            CompletionSoundGate.NeedsQuotaCheck(Remaining(0, 80)), "either allowance triggers the check at 5% or less");
+
+        foreach (var weekly in new[] { false, true })
+        {
+            var gate = new CompletionSoundGate();
+            var limitAlert = new TokenLimitAlert();
+            var low = weekly ? Remaining(80, 2) : Remaining(2, 80);
+            var exhausted = weekly ? Remaining(80, 0) : Remaining(0, 80);
+            limitAlert.Observe(low);
+            var response = new TaskCompletionSource<UsageSnapshot?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var reads = 0;
+            var completions = 0;
+            var limits = 0;
+            async Task<UsageSnapshot?> Refresh()
+            {
+                reads++;
+                var fresh = await response.Task;
+                if (fresh is not null && limitAlert.Observe(fresh))
+                {
+                    gate.SuppressPendingCompletion();
+                    limits++;
+                }
+                return fresh;
+            }
+            var pending = gate.NotifyStopAsync(low, Refresh, () => completions++, CancellationToken.None);
+            Assert(!pending.IsCompleted && reads == 1 && completions == 0, "completion waits for fresh low-quota data");
+            await gate.NotifyStopAsync(low, Refresh, () => completions++, CancellationToken.None);
+            Assert(reads == 1, "overlapping stops coalesce without blocking activity polling");
+            response.SetResult(exhausted);
+            await pending;
+            Assert(limits == 1 && completions == 0, "fresh exhaustion plays only the limit cue for either allowance");
+            Assert(!limitAlert.Observe(exhausted), "the subsequent periodic refresh does not repeat the limit cue");
+            await gate.NotifyStopAsync(exhausted, Refresh, () => completions++, CancellationToken.None);
+            Assert(limits == 1 && completions == 0, "an already exhausted allowance does not sound like successful work");
+        }
+
+        foreach (var fresh in new[] { Remaining(1, 80), Remaining(null, 80), null })
+        {
+            var gate = new CompletionSoundGate();
+            var completions = 0;
+            await gate.NotifyStopAsync(Remaining(2, 80), () => Task.FromResult(fresh), () => completions++, CancellationToken.None);
+            Assert(completions == 1, "available, partial, or failed quota reads preserve normal completion when exhaustion is not known");
+        }
+
+        var directGate = new CompletionSoundGate();
+        var directCompletions = 0;
+        await directGate.NotifyStopAsync(Remaining(6, 80), () => throw new InvalidOperationException("Unexpected quota read"),
+            () => directCompletions++, CancellationToken.None);
+        Assert(directCompletions == 1, "healthy quota does not delay completion or launch an extra request");
+        await directGate.NotifyStopAsync(Remaining(0, 80), () => Task.FromResult<UsageSnapshot?>(null),
+            () => directCompletions++, CancellationToken.None);
+        Assert(directCompletions == 1, "a failed check does not erase known exhaustion");
+        await directGate.NotifyStopAsync(Remaining(0, 80), () => Task.FromResult<UsageSnapshot?>(Remaining(null, 80)),
+            () => directCompletions++, CancellationToken.None);
+        Assert(directCompletions == 1, "a missing window in a successful check does not erase known exhaustion");
+
+        var superseded = new CompletionSoundGate();
+        var lateResponse = new TaskCompletionSource<UsageSnapshot?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lateCompletions = 0;
+        var delayed = superseded.NotifyStopAsync(Remaining(2, 80), () => lateResponse.Task, () => lateCompletions++, CancellationToken.None);
+        superseded.SuppressPendingCompletion();
+        lateResponse.SetResult(null);
+        await delayed;
+        Assert(lateCompletions == 0, "a question or concurrent limit alert prevents a late completion even if the queued read fails");
+        await superseded.NotifyStopAsync(Remaining(80, 80), () => throw new InvalidOperationException("Unexpected quota read"),
+            () => lateCompletions++, CancellationToken.None);
+        Assert(lateCompletions == 1, "superseding a pending completion does not suppress later stops");
+
+        using var cancellation = new CancellationTokenSource();
+        var cancelledGate = new CompletionSoundGate();
+        var never = new TaskCompletionSource<UsageSnapshot?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = cancelledGate.NotifyStopAsync(Remaining(2, 80), () => never.Task.WaitAsync(cancellation.Token),
+            () => throw new InvalidOperationException("Shutdown must stay silent"), cancellation.Token);
+        cancellation.Cancel();
+        await cancelled;
+        await cancelledGate.NotifyStopAsync(Remaining(2, 80), () => throw new InvalidOperationException("No read after shutdown"),
+            () => throw new InvalidOperationException("No cue after shutdown"), cancellation.Token);
     }
 
     private static void VerifyAgentCompletionSounds()

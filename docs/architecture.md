@@ -41,6 +41,20 @@ history establish a silent baseline. Incremental reads preserve completions
 even when the next turn starts between polls. `AgentCompletionSound` plays an
 embedded PCM WAV asynchronously when any stop meets the saved minimum runtime;
 simultaneous stops share one cue, independent of widgets and display settings.
+`CompletionSoundGate` defers an eligible completion when either cached allowance
+has at most 5% remaining. It requests `RefreshAsync(waitForPending: true)`, which
+waits for the existing refresh semaphore and then performs a new app-server read;
+the ordinary timer still skips overlapping reads. Successful reads update the
+bars and the same `TokenLimitAlert` baseline, so exhaustion emits one limit cue
+and suppresses completion rather than replaying on the next timer tick. Known
+exhaustion suppresses completion even if the limit sound is muted. Failed reads
+fall back to the cached snapshot, and missing windows preserve their cached state;
+an available or still-lagging response permits
+normal completion. This check cannot infer an unreported limit from a task stop.
+Activity polling does not await the gate. Stops arriving while it waits coalesce;
+new question sounds and observed limit transitions invalidate its pending cue.
+Shutdown cancels queued quota waits and prevents late playback. No additional
+session fields, stop-reason parsing or data sources are introduced.
 Structured `request_user_input` and `request_user_input_async` function calls
 are validated for a nonempty question and deduplicated by call ID. The initial
 read and a truncated log establish a silent baseline. A session first discovered

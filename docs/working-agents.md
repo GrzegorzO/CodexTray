@@ -59,6 +59,16 @@ approval, or user input. Each new turn starts its own runtime. Subagent stops
 are excluded. Several stops detected in the same poll produce a single cue
 across all monitors. Playback runs asynchronously.
 
+Before an eligible completion cue, either allowance showing 5% remaining or less
+triggers a fresh quota read. The cue waits for that read while activity polling
+continues. Confirmed exhaustion suppresses completion and lets the separate
+token-limit alert play once, even if the next regular refresh sees the same limit.
+Completion stays silent for confirmed exhaustion even when the limit cue is None.
+Stops arriving during a pending check share its decision. A new question sound or
+limit alert during the wait discards the pending completion. A failed read keeps
+normal completion unless exhaustion was already known; a response still showing
+available quota cannot identify an exhaustion stop and also keeps completion.
+
 Sound works with **Show counter when working** off, with the widget hidden,
 and in either display mode. Historical completions found during initial discovery
 or after a session file is truncated are silent. An already active turn retains
