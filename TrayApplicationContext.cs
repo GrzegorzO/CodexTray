@@ -4,7 +4,8 @@ namespace CodexTray;
 
 internal sealed class TrayApplicationContext : ApplicationContext
 {
-    private const int RefreshIntervalMinutes = 2;
+    private const int RefreshIntervalMilliseconds = 120_000;
+    private const int LowQuotaRefreshIntervalMilliseconds = 10_000;
     private readonly NotifyIcon _notifyIcon;
     private readonly ToolStripMenuItem _startupItem;
     private readonly ToolStripMenuItem _widgetItem;
@@ -417,10 +418,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             "Play once when the 5-hour or weekly allowance reaches 0% remaining. Selecting a sound previews it.",
             _completionSound.Play));
         displayMenu.DropDownItems.Add(new ToolStripSeparator());
-        displayMenu.DropDownItems.Add(new ToolStripMenuItem($"Refresh interval: {RefreshIntervalMinutes} minutes")
-        {
-            Enabled = false
-        });
+        displayMenu.DropDownItems.Add(CreateRefreshIntervalItem());
 
         _menu = new ContextMenuStrip();
         _menu.Items.Add("Show details", null, ShowDetails);
@@ -464,7 +462,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         RebuildWidgets(_menu);
 
-        _timer = new System.Windows.Forms.Timer { Interval = RefreshIntervalMinutes * 60 * 1000 };
+        _timer = new System.Windows.Forms.Timer { Interval = RefreshIntervalMilliseconds };
         _timer.Tick += async (_, _) => await RefreshAsync(showErrors: false);
         _timer.Start();
 
@@ -483,6 +481,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _ = RefreshAsync(showErrors: false);
         _ = RefreshActivityAsync();
     }
+
+    internal static int GetRefreshInterval(UsageSnapshot? snapshot) =>
+        snapshot?.FiveHour?.RemainingPercent is <= 5
+            ? LowQuotaRefreshIntervalMilliseconds : RefreshIntervalMilliseconds;
+
+    internal static ToolStripMenuItem CreateRefreshIntervalItem() =>
+        new("Refresh interval: 2 min (10 sec when 5h ≤5%)") { Enabled = false };
 
     internal static ToolStripMenuItem CreateSoundMenu(string title, IReadOnlyList<CompletionSound> choices,
         Func<string> selected, Action<string> select, string customPath, Func<string> customName,
@@ -644,6 +649,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
             }
             var visualChanged = _lastError is not null || !Equals(_snapshot, newSnapshot);
             _snapshot = newSnapshot;
+            var interval = GetRefreshInterval(_snapshot);
+            if (_timer.Interval != interval) { _timer.Interval = interval; }
             _lastError = null;
             if (visualChanged)
             {

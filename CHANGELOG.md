@@ -7,6 +7,11 @@ All notable changes are documented here. This project follows
 
 ### Fixed
 
+- Refresh quota every 10 seconds when the five-hour allowance has 5% or less
+  remaining, including 0%, so the batteries track rapid exhaustion more closely.
+  Successful readings above 5% (or without a five-hour window) restore the normal
+  two-minute interval; read failures retain the previous cadence. Low weekly
+  quota alone does not change the interval.
 - Before a qualifying main-task completion cue, check fresh quota when either
   allowance last showed 5% remaining or less. Confirmed exhaustion suppresses
   completion and uses the independent limit alert, without replaying it on the

@@ -53,6 +53,7 @@ internal static class ScreenshotExporter
             RenderFinishedAgentGallery(outputDirectory, snapshot);
             RenderBarTextPreview(outputDirectory);
             RenderTokenLimitPreview(Path.Combine(outputDirectory, "token-limit-sound.png"));
+            RenderRefreshIntervalPreview(Path.Combine(outputDirectory, "refresh-interval.png"));
             TokenReportForm.ExportPreview(Path.Combine(outputDirectory, "usage-report.png"));
             return 0;
         }
@@ -61,6 +62,24 @@ internal static class ScreenshotExporter
             Console.Error.WriteLine(exception);
             return 1;
         }
+    }
+
+    internal static void RenderRefreshIntervalPreview(string path)
+    {
+        using var menu = new ContextMenuStrip();
+        menu.Items.Add(TrayApplicationContext.CreateRefreshIntervalItem());
+        menu.PerformLayout();
+        menu.Size = menu.PreferredSize;
+        using var menuImage = new Bitmap(menu.Width, menu.Height);
+        menu.DrawToBitmap(menuImage, menu.ClientRectangle);
+        using var preview = new Bitmap(Math.Max(520, menu.Width + 24), menu.Height + 64);
+        using var graphics = Graphics.FromImage(preview);
+        graphics.Clear(Color.FromArgb(245, 245, 245));
+        using var font = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel);
+        graphics.DrawString("Display → refresh interval · static synthetic preview", font, Brushes.Black, 12, 12);
+        graphics.DrawImageUnscaled(menuImage, 12, 40);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        preview.Save(path, ImageFormat.Png);
     }
 
     internal static void RenderTokenLimitPreview(string path)

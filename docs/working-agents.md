@@ -266,7 +266,11 @@ the appearance of the usage batteries.
 
 Activity is checked about once per second on a background thread. Discovery of
 a new session can take a few seconds. The usage batteries have their own
-two-minute refresh cycle; **Refresh** requests a quota update.
+two-minute refresh cycle, shortened to ten seconds while the last successful
+five-hour reading has 5% or less remaining (including 0%). A successful reading
+above 5% or without a five-hour window restores two minutes; errors retain the
+previous interval. Low weekly quota alone does not shorten it. **Refresh**
+requests a quota update.
 
 ## Compatibility and local data
 

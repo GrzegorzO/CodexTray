@@ -20,6 +20,7 @@ internal static class SelfTest
             VerifyAgentCompletionSounds();
             VerifyQuestionAlerts();
             VerifyTokenLimitAlerts();
+            VerifyQuotaRefreshInterval();
             Task.Run(VerifyCompletionSoundGateAsync).GetAwaiter().GetResult();
             VerifyCustomCompletionSound();
             VerifyMainTaskCounting();
@@ -388,6 +389,29 @@ internal static class SelfTest
             stream.Position = stream.Length;
             stream.Write(System.Text.Encoding.UTF8.GetBytes(text));
         }
+    }
+
+    private static void VerifyQuotaRefreshInterval()
+    {
+        static UsageSnapshot Remaining(int? fiveHour, int? weekly = 50) => new(
+            fiveHour is { } five ? new UsageWindow(100 - five, 300, null) : null,
+            weekly is { } week ? new UsageWindow(100 - week, 10080, null) : null, null);
+
+        Assert(TrayApplicationContext.GetRefreshInterval(null) == 120_000 &&
+            TrayApplicationContext.GetRefreshInterval(Remaining(null, null)) == 120_000,
+            "unknown quota uses the normal two-minute refresh interval");
+        Assert(TrayApplicationContext.GetRefreshInterval(Remaining(6)) == 120_000,
+            "six percent remaining keeps the normal interval");
+        foreach (var remaining in new[] { 5, 3, 1, 0, -1 })
+        {
+            Assert(TrayApplicationContext.GetRefreshInterval(Remaining(remaining)) == 10_000,
+                $"five-hour quota at {remaining}% remaining refreshes every ten seconds");
+        }
+        Assert(TrayApplicationContext.GetRefreshInterval(Remaining(null, 0)) == 120_000 &&
+            TrayApplicationContext.GetRefreshInterval(Remaining(80, 5)) == 120_000,
+            "low weekly quota alone does not accelerate polling");
+        Assert(TrayApplicationContext.GetRefreshInterval(Remaining(100)) == 120_000,
+            "a recovered five-hour window restores the normal interval");
     }
 
     private static void VerifyTokenLimitAlerts()

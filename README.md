@@ -46,7 +46,8 @@ use unreleased features; check the changelog when using a release archive.
 - One widget on every connected display
 - Settings and per-monitor positions remembered in the current user profile
 - Optional start with Windows
-- Usage refreshes every two minutes; agent activity is checked every second
+- Usage refreshes every two minutes, or every 10 seconds at ≤5% five-hour
+  allowance remaining; agent activity is checked every second
 - Transparent taskbar surface with event-driven z-order recovery after overlays
 - Uses the existing local Codex sign-in; it never reads or stores credentials
 
@@ -298,9 +299,20 @@ The custom copy is saved separately to
 `%LOCALAPPDATA%\CodexTray\sounds\custom-token-limit.wav`; invalid files or canceling
 preserve the previous choice. Completion and question selections remain independent.
 
-Detection follows the two-minute quota refresh or **Refresh**. Before an eligible
-completion cue, a main-task stop also triggers a fresh check if either allowance
-last showed **5% remaining or less**, including 0%. This check waits for any
+Detection follows the quota refresh or **Refresh**. Quota normally refreshes every
+two minutes, accelerating to every **10 seconds** when the last successful
+five-hour reading has **5% remaining or less**, including 0%. A reading above 5%
+or without a five-hour window restores the two-minute interval; errors keep the
+previous interval. Low weekly quota alone does not accelerate it. Reads never
+overlap, and Codex can still report usage with a delay.
+
+![Refresh interval menu row, static synthetic preview](docs/images/refresh-interval.png)
+
+Reproduce this cropped menu preview with
+`dotnet run --configuration Release --no-build -- --export-refresh-preview docs/images/refresh-interval.png`.
+
+Before an eligible completion cue, a main-task stop also triggers a fresh check
+if either allowance last showed **5% remaining or less**, including 0%. This check waits for any
 ongoing refresh to finish, then reads quota again and updates the bars. Activity
 polling continues, and stops during the check share its sound decision.
 Confirmed exhaustion suppresses the completion sound even when the limit sound
@@ -333,8 +345,9 @@ This is a synthetic menu render, not manual desktop or multi-monitor verificatio
 
 ## How it works
 
-Every two minutes, CodexTray starts the locally installed Codex app server,
-performs its initialization handshake, and requests `account/rateLimits/read`.
+On each quota refresh (normally every two minutes, or every ten seconds at ≤5%
+five-hour allowance remaining), CodexTray starts the locally installed Codex app
+server, performs its initialization handshake, and requests `account/rateLimits/read`.
 This reads account quota state; it does not send a model prompt or consume Codex
 tokens. The process is closed immediately after the response.
 

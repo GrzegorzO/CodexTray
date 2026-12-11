@@ -31,6 +31,14 @@ internal static class Program
             }
             return 0;
         }
+        var refreshPreview = Array.FindIndex(args, argument => argument.Equals("--export-refresh-preview", StringComparison.OrdinalIgnoreCase));
+        if (refreshPreview >= 0)
+        {
+            ApplicationConfiguration.Initialize();
+            ReportTheme.InitializeNativeMode();
+            ScreenshotExporter.RenderRefreshIntervalPreview(refreshPreview + 1 < args.Length ? args[refreshPreview + 1] : "refresh-interval.png");
+            return 0;
+        }
         var tokenLimitPreview = Array.FindIndex(args, argument => argument.Equals("--export-token-limit-preview", StringComparison.OrdinalIgnoreCase));
         if (tokenLimitPreview >= 0)
         {

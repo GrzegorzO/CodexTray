@@ -11,6 +11,17 @@ areas:
 4. `TrayApplicationContext`, `WidgetSettings`, and `StartupManager` coordinate
    refreshes, menus, monitors, persisted preferences, and application lifetime.
 
+`TrayApplicationContext` normally refreshes quota every two minutes. After each
+successful read, `GetRefreshInterval` selects ten seconds if the five-hour
+window has at most 5% remaining, including exhaustion; a recovered or missing
+five-hour window selects two minutes. Weekly quota does not select the cadence.
+The timer interval changes only when the selected cadence changes, so unchanged
+readings do not keep postponing its next tick. Read failures leave the previous
+cadence in place. Manual and completion-triggered reads use the same selection.
+The refresh semaphore skips overlapping timer/manual reads, including when a
+read takes longer than ten seconds; no backlog accumulates. This improves
+observation frequency without guaranteeing immediate upstream quota updates.
+
 `AgentActivityMonitor` independently observes local session lifecycle events and
 writer locks once per second. Codex runtime status is scoped to the app-server
 owning each thread, so the short-lived quota server cannot supply desktop-wide
