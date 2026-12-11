@@ -46,6 +46,8 @@ internal static class ScreenshotExporter
                 DrawCountdownCard,
                 exportIndividualStyles: false);
             RenderAgentGallery(outputDirectory, snapshot);
+            RenderRobotPortraitGallery(outputDirectory);
+            RenderAgentStyleMenuPreview(outputDirectory);
             RenderAgentLayoutGallery(outputDirectory, snapshot);
             RenderProjectColorGallery(outputDirectory, snapshot);
             RenderProjectColorGallery(outputDirectory, snapshot, showProjectIcons: true);
@@ -137,15 +139,15 @@ internal static class ScreenshotExporter
 
     private static void RenderFinishedAgentGallery(string outputDirectory, UsageSnapshot snapshot)
     {
-        using var gallery = new Bitmap(840, 730);
+        var styles = Enum.GetValues<LoadingIconStyle>();
+        using var gallery = new Bitmap(840, 82 + (styles.Length + 2) / 2 * 108);
         using var graphics = Graphics.FromImage(gallery);
         graphics.Clear(Color.FromArgb(20, 20, 22));
         using var titleFont = new Font("Segoe UI", 12, FontStyle.Bold);
         using var captionFont = new Font("Segoe UI", 9);
         using var text = new SolidBrush(Color.White);
         graphics.DrawString("Finished agents · static synthetic previews", titleFont, text, 18, 12);
-        graphics.DrawString("Green: working · purple: finished at 40% opacity · per-pixel alpha · static examples", captionFont, text, 18, 40);
-        var styles = Enum.GetValues<LoadingIconStyle>();
+        graphics.DrawString("Working / finished pairs · project-colored badges · 40% opacity · static examples", captionFont, text, 18, 40);
         for (var index = 0; index <= styles.Length; index++)
         {
             var allFinished = index == styles.Length;
@@ -171,24 +173,27 @@ internal static class ScreenshotExporter
             graphics.DrawImageUnscaled(preview, card.X + 10, card.Y + 34);
         }
         gallery.Save(Path.Combine(outputDirectory, "finished-agents-gallery.png"), ImageFormat.Png);
-        using var robotPreview = new Bitmap(840, 170);
+        var robotStripWidth = AgentIndicatorRenderer.WidthFor(6, AgentIndicatorMode.RepeatedIcons);
+        var robotSurfaceWidth = (int)Math.Ceiling(robotStripWidth * 1.6f);
+        var robotCardWidth = robotSurfaceWidth + 56;
+        using var robotPreview = new Bitmap(2 * (robotCardWidth + 12) + 12, 170);
         using var robotGraphics = Graphics.FromImage(robotPreview);
         robotGraphics.Clear(Color.FromArgb(20, 20, 22));
         robotGraphics.DrawString("Robot heads · normal / finished pairs · 40% opacity · static synthetic previews", captionFont, text, 18, 10);
-        using var robotSurface = new Bitmap(340, 68, PixelFormat.Format32bppPArgb);
+        using var robotSurface = new Bitmap(robotSurfaceWidth, 68, PixelFormat.Format32bppPArgb);
         using (var surfaceGraphics = Graphics.FromImage(robotSurface))
         {
             surfaceGraphics.ScaleTransform(1.6f, 1.6f);
             var red = ProjectColorMap.ParseColor("red");
             var blue = AgentIndicatorRenderer.DefaultColor;
             var green = ProjectColorMap.ParseColor("green");
-            AgentIndicatorRenderer.Draw(surfaceGraphics, new Rectangle(0, 0, 212, 42), 6, LoadingIconStyle.Robot, 0.25f,
+            AgentIndicatorRenderer.Draw(surfaceGraphics, new Rectangle(0, 0, robotStripWidth, 42), 6, LoadingIconStyle.Robot, 0.25f,
                 AgentIndicatorMode.RepeatedIcons, synchronizeAnimations: true,
                 projectColors: [red, red, blue, blue, green, green], finishedTasks: [false, true, false, true, false, true]);
         }
         for (var index = 0; index < 2; index++)
         {
-            var card = new Rectangle(12 + index * 414, 36, 402, 122);
+            var card = new Rectangle(12 + index * (robotCardWidth + 12), 36, robotCardWidth, 122);
             using var background = new SolidBrush(index == 0 ? TaskbarColor : Color.FromArgb(230, 220, 205));
             using var foreground = new SolidBrush(index == 0 ? Color.White : Color.Black);
             robotGraphics.FillRectangle(background, card);
@@ -272,7 +277,7 @@ internal static class ScreenshotExporter
                     mode: AgentIndicatorMode.RepeatedIcons, useProjectColors: colored, showProjectIcons: showProjectIcons);
                 widget.SetSnapshot(snapshot);
                 widget.SetWorkingTasks(tasks);
-                using var preview = widget.RenderPreview(TaskbarColor, 1.6f);
+                using var preview = widget.RenderPreview(TaskbarColor, 1.4f);
                 graphics.DrawImageUnscaled(preview, card.X + 10, card.Y + 38);
             }
         gallery.Save(Path.Combine(outputDirectory, showProjectIcons ? "project-icons-gallery.png" : "project-colors-gallery.png"), ImageFormat.Png);
@@ -304,7 +309,7 @@ internal static class ScreenshotExporter
                 widget.ApplyAgentSettings(true, false, LoadingIconStyle.Robot, side, mode);
                 widget.SetSnapshot(snapshot);
                 widget.SetWorkingAgentCount(3);
-                using var preview = widget.RenderPreview(TaskbarColor, 1.6f);
+                using var preview = widget.RenderPreview(TaskbarColor, 1.4f);
                 graphics.DrawImageUnscaled(preview, card.X + 10, card.Y + 38);
             }
         gallery.Save(Path.Combine(outputDirectory, "agent-layout-gallery.png"), ImageFormat.Png);
@@ -321,8 +326,8 @@ internal static class ScreenshotExporter
         using var captionFont = new Font("Segoe UI", 9);
         using var titleBrush = new SolidBrush(Color.White);
         using var captionBrush = new SolidBrush(Color.FromArgb(170, 178, 190));
-        graphics.DrawString("Working agents · loading icon options", titleFont, titleBrush, 18, 12);
-        graphics.DrawString("Right by default · vertically centered · hidden when idle", captionFont, captionBrush, 18, 39);
+        graphics.DrawString("Working agents · agent icon options", titleFont, titleBrush, 18, 12);
+        graphics.DrawString("Static synthetic previews · running count excludes finished shortcuts", captionFont, captionBrush, 18, 39);
         for (var index = 0; index < styles.Length; index++)
         {
             var card = new Rectangle(12 + index % 2 * 334, 70 + index / 2 * 138, 322, 126);
@@ -344,6 +349,61 @@ internal static class ScreenshotExporter
         }
 
         gallery.Save(Path.Combine(outputDirectory, "working-agents-gallery.png"), ImageFormat.Png);
+    }
+
+    private static void RenderRobotPortraitGallery(string outputDirectory)
+    {
+        var portraits = Enum.GetValues<LoadingIconStyle>().Where(RobotPortraits.Contains).ToArray();
+        using var gallery = new Bitmap(840, 82 + (portraits.Length + 1) / 2 * 156);
+        using var graphics = Graphics.FromImage(gallery);
+        graphics.Clear(Color.FromArgb(20, 20, 22));
+        using var titleFont = new Font("Segoe UI", 12, FontStyle.Bold);
+        using var captionFont = new Font("Segoe UI", 9);
+        graphics.DrawString("Robot portraits · static synthetic previews", titleFont, Brushes.White, 18, 12);
+        graphics.DrawString("Folder behind agent · dark / light · working / finished · 100% and 200% rendering", captionFont, Brushes.White, 18, 40);
+        for (var index = 0; index < portraits.Length; index++)
+        {
+            var x = 12 + index % 2 * 414;
+            var y = 70 + index / 2 * 156;
+            graphics.DrawString(AgentIndicatorRenderer.Title(portraits[index]), captionFont, Brushes.White, x + 8, y);
+            for (var backgroundIndex = 0; backgroundIndex < 2; backgroundIndex++)
+            {
+                var card = new Rectangle(x + backgroundIndex * 198, y + 24, 192, 120);
+                using var background = new SolidBrush(backgroundIndex == 0 ? TaskbarColor : Color.FromArgb(235, 239, 244));
+                graphics.FillRectangle(background, card);
+                foreach (var scale in new[] { 1f, 2f })
+                {
+                    var state = graphics.Save();
+                    graphics.TranslateTransform(card.X + 8, card.Y + (scale == 1 ? 2 : 36));
+                    graphics.ScaleTransform(scale, scale);
+                    AgentIndicatorRenderer.Draw(graphics, new Rectangle(0, 0,
+                        AgentIndicatorRenderer.WidthFor(2, AgentIndicatorMode.RepeatedIcons), 42), 2, portraits[index], 0.25f,
+                        AgentIndicatorMode.RepeatedIcons, synchronizeAnimations: true,
+                        projectColors: [ProjectColorMap.ParseColor("green"), ProjectColorMap.ParseColor("green")],
+                        projectMarkers: [ProjectMarker.Folder, ProjectMarker.Folder], finishedTasks: [false, true]);
+                    graphics.Restore(state);
+                }
+            }
+        }
+        gallery.Save(Path.Combine(outputDirectory, "robot-portraits-gallery.png"), ImageFormat.Png);
+    }
+
+    private static void RenderAgentStyleMenuPreview(string outputDirectory)
+    {
+        using var menu = new AgentIconStyleMenu(LoadingIconStyle.Astra, _ => { });
+        var dropDown = menu.DropDown;
+        dropDown.Size = dropDown.GetPreferredSize(Size.Empty);
+        dropDown.CreateControl();
+        dropDown.PerformLayout();
+        using var preview = new Bitmap(dropDown.Width, dropDown.Height);
+        dropDown.DrawToBitmap(preview, new Rectangle(Point.Empty, preview.Size));
+        using var gallery = new Bitmap(Math.Max(340, preview.Width + 24), preview.Height + 64);
+        using var graphics = Graphics.FromImage(gallery);
+        graphics.Clear(TaskbarColor);
+        using var captionFont = new Font("Segoe UI", 9);
+        graphics.DrawString("Agent icon style · static menu preview", captionFont, Brushes.White, 12, 10);
+        graphics.DrawImageUnscaled(preview, 12, 44);
+        gallery.Save(Path.Combine(outputDirectory, "loading-icon-menu.png"), ImageFormat.Png);
     }
 
     private static void RenderGallery(

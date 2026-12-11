@@ -77,6 +77,8 @@ internal sealed class TaskbarWidgetForm : Form
     private Color?[] _taskColors = [];
     private ProjectMarker?[] _taskMarkers = [];
     private bool[] _finishedTasks = [];
+    private bool _agentQuotaExhausted;
+    private bool CanAnimateAgents => AnimateAgentCounter && !_agentQuotaExhausted;
 
     internal bool ShowAgentCounter { get; private set; } = true;
     internal bool AnimateAgentCounter { get; private set; } = true;
@@ -309,8 +311,22 @@ internal sealed class TaskbarWidgetForm : Form
         return text;
     }
 
+    internal void SetAgentQuotaExhausted(bool exhausted)
+    {
+        if (_agentQuotaExhausted == exhausted) { return; }
+        _agentQuotaExhausted = exhausted;
+        UpdateAnimation();
+        InvalidateFrame();
+    }
+
     private void UpdateAnimation() => _animationTimer.Enabled = Visible && AgentCounterWidth > 0 &&
-        _workingAgentCount > 0 && AnimateAgentCounter;
+        _workingAgentCount > 0 && CanAnimateAgents;
+
+    internal float AgentAnimationPhase(long tickCount)
+    {
+        var duration = AgentIndicatorRenderer.CycleDuration(AgentIconStyle);
+        return CanAnimateAgents ? (tickCount % duration) / (float)duration : 0.25f;
+    }
 
     protected override void OnVisibleChanged(EventArgs eventArgs)
     {
@@ -653,8 +669,7 @@ internal sealed class TaskbarWidgetForm : Form
 
         if (AgentCounterWidth > 0)
         {
-            var duration = AgentIndicatorRenderer.CycleDuration(AgentIconStyle);
-            var phase = AnimateAgentCounter ? (Environment.TickCount64 % duration) / (float)duration : 0.25f;
+            var phase = AgentAnimationPhase(Environment.TickCount64);
             AgentIndicatorRenderer.Draw(graphics, AgentCounterBounds, AgentDisplayCount, AgentIconStyle, phase,
                 AgentCounterMode, AgentCounterSide, SynchronizeAgentAnimations,
                 (UseProjectColors || ShowProjectIcons) && AgentCounterMode == AgentIndicatorMode.RepeatedIcons ? _taskColors : null,

@@ -15,7 +15,13 @@ internal enum LoadingIconStyle
     Diamond,
     Radar,
     Hourglass,
-    Robot
+    Robot,
+    Astra,
+    Mimo,
+    Forge,
+    Reaper,
+    // Value 15 is retired; preserve the saved numeric value of Kite.
+    Kite = 16
 }
 
 internal enum AgentIndicatorPosition
@@ -46,13 +52,22 @@ internal static class AgentIndicatorRenderer
         LoadingIconStyle.Radar => "Radar sweep",
         LoadingIconStyle.Hourglass => "Hourglass",
         LoadingIconStyle.Robot => "Robot head",
+        LoadingIconStyle.Astra => "Astra",
+        LoadingIconStyle.Mimo => "Mimo",
+        LoadingIconStyle.Forge => "Forge",
+        LoadingIconStyle.Reaper => "Reaper",
+        LoadingIconStyle.Kite => "Kite",
         _ => style.ToString()
     };
 
     internal const float Scale = 1.3f;
+    private const float IconScale = 1.1f;
+    private const float IconVerticalOffset = 1.5f;
+    private const float RepeatedIconGap = 13.5f;
+    private const float RepeatedIconPitch = 20 + RepeatedIconGap;
 
-    private static int BaseWidthFor(int count, AgentIndicatorMode mode) => mode == AgentIndicatorMode.RepeatedIcons
-        ? 12 + count * 20 + (count - 1) * 6
+    private static float BaseWidthFor(int count, AgentIndicatorMode mode) => mode == AgentIndicatorMode.RepeatedIcons
+        ? 12 + count * 20 + (count - 1) * RepeatedIconGap
         : 32 + count.ToString(System.Globalization.CultureInfo.InvariantCulture).Length * 10;
 
     internal static int WidthFor(int count, AgentIndicatorMode mode = AgentIndicatorMode.IconAndNumber) => count > 0
@@ -60,8 +75,8 @@ internal static class AgentIndicatorRenderer
 
     // Index zero always sits nearest the other controls; new icons grow outward.
     internal static float IconXFor(int index, int count, AgentIndicatorPosition side) =>
-        side == AgentIndicatorPosition.Right ? 8 + index * 26
-            : WidthFor(count, AgentIndicatorMode.RepeatedIcons) / Scale - 24 - index * 26;
+        side == AgentIndicatorPosition.Right ? 8 + index * RepeatedIconPitch
+            : WidthFor(count, AgentIndicatorMode.RepeatedIcons) / Scale - 24 - index * RepeatedIconPitch;
 
     internal static int TaskIndexAt(Point point, Rectangle bounds, int count, AgentIndicatorPosition side)
     {
@@ -71,7 +86,7 @@ internal static class AgentIndicatorRenderer
         for (var index = 0; index < count; index++)
         {
             // Include animated shapes and the project badge in each icon's slot.
-            if (new RectangleF(IconXFor(index, count, side) - 1, -16, 26, 32).Contains(local))
+            if (new RectangleF(IconXFor(index, count, side) - 4, -16, 29, 34).Contains(local))
             {
                 return index;
             }
@@ -79,7 +94,18 @@ internal static class AgentIndicatorRenderer
         return -1;
     }
 
-    internal static int CycleDuration(LoadingIconStyle style) => style == LoadingIconStyle.Robot ? 3600 : 1200;
+    internal static int CycleDuration(LoadingIconStyle style) => RobotPortraits.Contains(style)
+        ? RobotPortraits.CycleMilliseconds : style == LoadingIconStyle.Robot ? 3600 : 1200;
+
+    internal static Bitmap CreateMenuPreview(LoadingIconStyle style)
+    {
+        var image = new Bitmap(32, 32, PixelFormat.Format32bppPArgb);
+        using var graphics = Graphics.FromImage(image);
+        graphics.TranslateTransform(16, 16);
+        graphics.ScaleTransform(Scale * IconScale, Scale * IconScale);
+        DrawIconCore(graphics, new RectangleF(-8, -8, 16, 16), style, 0.25f);
+        return image;
+    }
 
     internal static void Draw(Graphics graphics, Rectangle bounds, int count, LoadingIconStyle style, float phase,
         AgentIndicatorMode mode = AgentIndicatorMode.IconAndNumber,
@@ -107,13 +133,13 @@ internal static class AgentIndicatorRenderer
                     DrawFinishedIcon(graphics, icon, style, colorLoadingIcons ? color : null, marker, color ?? DefaultColor);
                     continue;
                 }
-                DrawIcon(graphics, icon,
-                    style, synchronizeAnimations ? phase : (phase + index * 0.08f) % 1,
-                    colorLoadingIcons ? color : null);
                 if (marker is not null)
                 {
                     ProjectMarkerRenderer.Draw(graphics, new RectangleF(icon.Right - 4, icon.Top - 6, 12, 12), marker, color ?? DefaultColor);
                 }
+                DrawIcon(graphics, icon,
+                    style, synchronizeAnimations ? phase : (phase + index * 0.08f) % 1,
+                    colorLoadingIcons ? color : null);
             }
         }
         else
@@ -141,11 +167,11 @@ internal static class AgentIndicatorRenderer
         using (var layer = Graphics.FromImage(bitmap))
         {
             layer.ScaleTransform(size / 40f, size / 40f);
-            DrawIcon(layer, new RectangleF(8, 12, 16, 16), style, 0.25f, color);
             if (marker is not null)
             {
                 ProjectMarkerRenderer.Draw(layer, new RectangleF(20, 6, 12, 12), marker, markerColor);
             }
+            DrawIcon(layer, new RectangleF(8, 12, 16, 16), style, 0.25f, color);
         }
         using var attributes = new ImageAttributes();
         attributes.SetColorMatrix(new ColorMatrix { Matrix33 = 0.4f });
@@ -158,6 +184,20 @@ internal static class AgentIndicatorRenderer
 
     private static void DrawIcon(Graphics graphics, RectangleF icon, LoadingIconStyle style, float phase, Color? projectColor = null)
     {
+        var state = graphics.Save();
+        graphics.TranslateTransform(icon.X + icon.Width / 2, icon.Y + icon.Height / 2 + IconVerticalOffset);
+        graphics.ScaleTransform(IconScale, IconScale);
+        DrawIconCore(graphics, new RectangleF(-icon.Width / 2, -icon.Height / 2, icon.Width, icon.Height), style, phase, projectColor);
+        graphics.Restore(state);
+    }
+
+    private static void DrawIconCore(Graphics graphics, RectangleF icon, LoadingIconStyle style, float phase, Color? projectColor = null)
+    {
+        if (RobotPortraits.Contains(style))
+        {
+            RobotPortraits.Draw(graphics, new RectangleF(icon.X - 4, icon.Y - 4, 24, 24), style, phase);
+            return;
+        }
         var color = projectColor ?? DefaultColor;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         switch (style)

@@ -6,6 +6,8 @@ internal sealed class TokenLimitAlert
     private bool? _fiveHourExhausted;
     private bool? _weeklyExhausted;
 
+    internal bool IsExhausted => _fiveHourExhausted == true || _weeklyExhausted == true;
+
     internal bool Observe(UsageSnapshot snapshot)
     {
         var fiveHourReached = ObserveWindow(snapshot.FiveHour, ref _fiveHourExhausted);

@@ -21,6 +21,9 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="assets\sounds\*.wav" />
+    <EmbeddedResource Include="assets\robots\*.png" />
+    <None Update="assets\robots\ATTRIBUTION.md"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Update="assets\sounds\ATTRIBUTION.txt;assets\sounds\question-sources.json;assets\sounds\licenses\*.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>

@@ -104,12 +104,27 @@ and collapse it completely when there are no displayed slots. Aggregate mode
 counts only running tasks; repeated mode also reserves retained finished slots.
 The animation timer presents a complete per-pixel alpha
 frame while visible and active; the reduced-motion setting draws a
-static frame. Activity layout changes synchronously present a complete
-frame after resizing so newly exposed space is transparent immediately, even
+static frame. `TokenLimitAlert.IsExhausted` also gates the animation timer and
+the displayed phase. On every successful quota refresh, all widgets receive
+that shared state before any exhaustion cue plays; newly rebuilt monitor widgets
+receive it too. Both allowances retain their last known exhaustion state across
+partial reads, and errors do not clear it. A known exhausted window must report
+capacity before its pause is released. Task counts and lifecycle tracking are
+unaffected. A paused phase stays fixed on unrelated repaints, and recovery
+respects the saved animation preference. Activity layout changes synchronously
+present a complete frame after resizing so newly exposed space is transparent immediately, even
 with animation disabled. Counter visibility, style, motion, and side use the
 same per-user registry settings as the existing display options.
-The native indicator drawing uses a fixed 1.3 scale, including the count
-and spacing. The old size registry preference is ignored and the size submenu
+The indicator layout uses a fixed 1.3 scale for counts and slot spacing. Icon
+slots have a 33.5-unit pitch: a 20-unit slot plus a 13.5-unit gap. Fractional
+logical spacing is retained until physical strip
+widths are rounded. Width calculation and left/right placement share that
+pitch, while a single icon and aggregate mode retain their previous widths. Icon
+drawing adds a 1.1 scale around the icon center and a 1.5-unit downward offset
+(about two physical pixels at 100% scaling). Badges retain their geometry and
+draw behind the agent; finished compositing uses the same order before the
+uniform opacity pass. Hit regions include the enlarged artwork and badge.
+The old size registry preference is ignored and the size submenu
 has been removed. Repeated-icon mode reserves one slot per working agent and reverses
 slot order on the left, keeping the first icon nearest the battery controls.
 The battery group stays anchored during activity resizing where taskbar bounds
@@ -119,6 +134,31 @@ is persisted and defaults to one icon per task.
 Repeated icons can share one animation phase or use an index-based phase offset.
 The synchronization preference applies immediately and is persisted, defaulting
 to the existing staggered timing.
+
+Five additional `LoadingIconStyle` values append Astra, Mimo, Forge, Reaper,
+and Kite without renumbering native styles or changing the default. Retired
+value 15 remains undefined so Kite retains value 16; removed names and numeric
+values use the existing Robot head fallback.
+`RobotPortraits` lazily decodes their embedded transparent 512×512 PNG atlases
+once into premultiplied-alpha bitmaps. Each atlas has sixteen 128×128 cells;
+the existing widget phase selects a frame from a 30-step, 4.5-second ping-pong
+loop (0…15…1 at 150 ms per step). Playback reverses at the endpoints without
+duplicating them, so the cycle seam advances from frame 1 to 0 rather than 15
+to 0. Native spinners retain their own cyclic motion. Drawing uses
+the shared fixed-size slot, high-quality interpolation, and transparent gutters.
+Both display modes, left/right placement, synchronization, badges, animation-off
+frames, and the existing uniform finished opacity use the same renderer path.
+Portraits retain their original RGB materials instead of project tinting;
+badges still carry project colors. There are no runtime image downloads, model
+requests, or extra local data reads. Artwork provenance accompanies publishing.
+
+`AgentIconStyleMenu` builds the shared **Agent icon style** picker with 32-pixel static previews of
+all sixteen styles, rendered without an aggregate count. Its drop-down uses
+separate check and image margins so selecting a style does not obscure its
+portrait. The menu owns/disposes thumbnail bitmaps; embedded atlases live for
+the process lifetime. Clicks save the existing named registry preference and
+apply it to every widget. The screenshot exporter renders the actual picker
+and synthetic dark/light working/finished portrait pairs for public previews.
 
 `ReadTasks` retains stable thread IDs and working directories alongside each
 main task's project name, recorded turn start, and optional project color.
@@ -156,7 +196,8 @@ File timestamp and length changes trigger reloads; partial writes preserve the
 last valid mapping. Explicit project
 assignments win over workspace hints and the longest unambiguous root match.
 Projectless or unmatched tasks and unsupported/default colors use the normal
-icon accent. Palette tokens use the desktop dark-sidebar RGB values. Project
+native-icon/badge accent; portrait artwork retains its colors. Palette tokens
+use the desktop dark-sidebar RGB values. Project
 names are resolved independently of colors, badges, and display mode. Names
 follow canonical/legacy project IDs and explicit assignments, including tasks in
 worktrees. Missing names fall back to project root or workspace folder names;
@@ -173,7 +214,7 @@ hovering retain the usage tooltip. Elapsed time uses the recorded UTC turn start
 includes tool/input waits, survives app restarts, and resets for a new turn.
 
 Project markers travel alongside the color in `WorkingTask`. The independent
-`Show project icon` preference draws a stationary badge at the upper-right of
+`Show project icon` preference draws a stationary badge behind the upper-right of
 each repeated icon. `DesktopProjectIcons` locates the current desktop installation
 through running processes, the current user's package registry, or installation
 directories. It reads the ASAR index and the icon data in the app's assets without

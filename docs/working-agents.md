@@ -32,23 +32,36 @@ immediately to widgets on all monitors and are saved under
 | Setting | Default | Behavior |
 | --- | --- | --- |
 | Show counter when working | On | Show running activity and, in repeated mode, retained finished shortcuts. Turning it off hides the activity indicator. |
-| Loading icon style | Robot head | Choose from eleven styles, listed below. |
+| Agent icon style | Robot head | Choose from sixteen styles with static image thumbnails, listed below. |
 | Counter position | Right of all controls | Place the indicator outside the full battery, label, and percentage group. Left is also available. |
 | Display mode | One icon per task | Show one icon per task, retaining faded finished shortcuts, or choose **Icon and number** for a running-task count. |
-| Animate loading icon | On | Animate the selected style. Turn off for a static frame. |
+| Animate agent icon | On | Animate the selected style. Turn off for a static frame. |
 | Synchronize icon animations | Off | Repeated icons use staggered timing by default. Turn on to put them in the same animation frame. |
-| Use project colors | On | Available in **One icon per task** mode. Color each icon using its task's Codex project color. |
-| Show project icon | On | Available in **One icon per task** mode. Show the project's marker as a small badge at the upper-right of each loading icon. |
+| Use project colors | On | Available in **One icon per task** mode. Color native icons using the task's project color; portrait artwork keeps its original colors. |
+| Show project icon | On | Available in **One icon per task** mode. Place the project's marker behind the upper-right of each agent icon. |
 | Completion sound | None | Choose nine bundled sounds or your own PCM WAV using **Choose custom WAV file...**. Selecting a sound previews it; None disables playback. |
 | Question sound | None | Choose six Hmm/Huh voice clips or a separate custom PCM WAV. Selecting a sound previews it. Plays once for each new structured question prompt. |
 | Minimum runtime for completion sound | 30 seconds | Choose 0, 10, 30, or 60 seconds, or 5 minutes. A turn lasting at least this long qualifies. |
 
-Working-agent icons, numbers, and spacing always use the former Large size (130%
-of the original). There is no size setting; earlier Small/Normal preferences are
-ignored. The batteries keep their existing size.
+Agent icons are 10% larger than the former Large icons (143% of the original
+baseline) and sit about two pixels lower at 100% display scaling. The gap between
+adjacent slots is 13.5 logical units before the fixed scale is applied; counts
+keep the former Large scale (130% of the baseline). There is no size setting;
+earlier Small/Normal preferences are ignored. The batteries keep their existing size.
 
-The indicator remains vertically centered. There is no visible zero-state icon
-or reserved gap once all running and retained finished icons are gone.
+The indicator strip remains vertically centered; the icons' slight downward
+offset leaves more room for project badges above them. There is no visible
+zero-state icon or reserved gap once all running and retained finished icons are gone.
+
+When a quota read confirms that either allowance has no tokens left, agent
+animation pauses before the token-limit cue plays, even if Codex records task
+stops later. The same pause applies on startup with exhausted quota and when
+the limit sound is muted. Counts, navigation, and tooltips still reflect actual
+task lifecycle events; exhaustion does not manufacture finished tasks. The
+pause survives read errors, missing windows, monitor rebuilding, and display
+setting changes. Each exhausted allowance must be observed with capacity again
+before animation resumes, following the saved animation preference. Countdown
+labels reaching their reset time alone do not confirm exhaustion or recovery.
 
 ### Completion sounds
 
@@ -185,31 +198,38 @@ only one activity icon, so the synchronization option has no visible effect.
 ### Project colors
 
 Choose **Display mode → One icon per task**, then enable **Use project colors**.
-Each icon uses its main task's project color from Codex Desktop's dark-sidebar
+Each native icon uses its main task's project color from Codex Desktop's dark-sidebar
 palette. Tasks in the same project use the same color; changing a project's
 color updates its running icons on the next activity check. Synchronization
 still controls animation timing independently of color.
 
 Icons keep their task/color association on either side of the battery group.
 The option is saved, starts on, and is unavailable in icon-and-number mode.
-Switching back to icon-and-number mode leaves the single icon its usual blue.
+Switching back to icon-and-number mode leaves the single icon its usual colors.
+The five portrait robots retain their original materials and eye colors in both
+modes. Their optional project badges still use project colors, independently
+of **Use project colors**.
 
 A task's explicit project assignment takes priority, including when it runs in
 a worktree. When no assignment is available, workspace hints and matching local
 project roots can supply the mapping. The longest unambiguous root match wins.
 Projectless tasks, default/unsupported project colors, missing metadata, or
-unresolved project mappings fall back to the normal blue icon. These fallbacks
+unresolved project mappings fall back to the normal blue native icon or badge.
+Portrait artwork remains unchanged. These fallbacks
 do not remove the task from the count.
 
 ![Static previews using sample green, yellow, and purple projects](images/project-colors-gallery.png)
 
 ### Project icon badges
 
-Enable **Show project icon** to add a small, stationary project marker at the
-upper-right of each repeated loading icon, with no background behind the symbol.
+Enable **Show project icon** to add a small, stationary project marker behind
+the upper-right of each repeated agent icon, with no background behind the symbol.
+Folders and other markers draw first, so the agent covers overlapping badge
+pixels. Running and finished agents use the same layering; finished pairs fade
+together at 40% opacity.
 It has its own saved switch and works
 independently of **Use project colors**. The badge always uses its project's color,
-even when the loading icon keeps its normal blue. Projects with default or
+even when the loading icon keeps its usual colors. Projects with default or
 unsupported colors use blue for the badge too.
 
 CodexTray reads the installed desktop app's vector shapes for named project
@@ -233,13 +253,34 @@ Restart CodexTray after a desktop update to reload its icons.
 
 Rotating arc, Orbiting dots, Pulsing dot, Animated bars, Spinning spokes,
 Bouncing dots, Ripple rings, Rotating diamond, Radar sweep, Hourglass, and
-Robot head are available. Robot head has blinking eyes, a glowing antenna,
-and a gentle bob on a slower animation cycle.
+Robot head are the eleven native styles. Robot head has blinking eyes, a glowing
+antenna, and a gentle bob on a slower animation cycle.
+
+Five additional animated portrait styles use the approved generated artwork:
+**Astra** (porcelain and cyan), **Mimo** (apricot companion), **Forge** (graphite
+and copper), **Reaper** (chrome endoskeleton and red optics), and **Kite**
+(faceted sapphire and violet). Each uses sixteen transparent source frames,
+played forward and backward in a 4.5-second loop at
+150 ms per step. The endpoints are not repeated: playback goes 0…15…1, then
+returns to 0, avoiding the abrupt last-to-first frame jump. The app embeds these
+assets, so they work offline without model requests or external image downloads.
+See the [artwork provenance](../assets/robots/ATTRIBUTION.md).
+
+The **Agent icon style** menu shows a 32-pixel static thumbnail beside every
+style. A separate checkmark column keeps the selected image visible. Choosing
+a style applies immediately to all widgets and persists across launches. The
+default stays **Robot head**. Portraits support both display modes, either side,
+staggered/synchronized timing, project badges, static animation-off frames, and
+40%-opacity finished shortcuts, just like native styles.
+
+![Static synthetic portraits at 100% and 200% rendering on dark/light backgrounds](images/robot-portraits-gallery.png)
+
+![Static preview of the loading-icon style picker with thumbnails](images/loading-icon-menu.png)
 
 These are separate from the eleven **Display → Style** options, which control
 the appearance of the usage batteries.
 
-![Static previews of all eleven activity-icon styles](images/working-agents-gallery.png)
+![Static previews of all sixteen activity-icon styles](images/working-agents-gallery.png)
 
 ## What the count includes
 
@@ -316,12 +357,12 @@ Activity checks do not start a model request or consume Codex tokens.
 | A task waiting for approval still appears | Expected: its turn is still in progress. The count clears after completion, interruption, or release of its writer lock. |
 | The count is higher than the number of chats being watched | Check for other local main tasks, including separate CLI sessions or manually forked main chats. Subagents and background helpers are excluded. |
 | Icons do not animate together | Enable **Synchronize icon animations**. It is off by default and only has a visible effect with repeated icons. |
-| Icons are static | Finished icons are always static. For running tasks, enable **Animate loading icon**. Animation stops while the widget is hidden or has no running tasks. |
+| Icons are static | Finished icons are always static. For running tasks, enable **Animate agent icon**. Animation pauses while an allowance is known to be exhausted and stops while hidden or without running tasks. Missing quota data preserves an exhaustion pause until capacity is confirmed. |
 | Use project colors is unavailable | Select **Display mode → One icon per task** first. The option does not apply to the single icon-and-number display. |
 | Show project icon is unavailable | Select **Display mode → One icon per task** first. The switch is independent of Use project colors. |
 | No badge on an otherwise working task icon | Confirm Show project icon is enabled and the task can be matched to a local project. Unmatched and explicitly projectless tasks have no badge. |
 | A named project badge differs from the desktop icon | Run the project-icon diagnostic below. Unsupported or unavailable desktop assets use built-in fallback drawings. Restart CodexTray after updating Codex Desktop. |
-| A task icon remains blue with project colors enabled | Confirm the project has a supported custom color in Codex Desktop and the app state is available under the same `CODEX_HOME`. Projectless, default-colored, or unmatched tasks intentionally use blue. |
+| A task icon keeps its usual color with project colors enabled | Portrait robots retain their artwork colors; use project badges for their project colors. For native icons, confirm a supported custom color in Codex Desktop and the same `CODEX_HOME`. Projectless, default-colored, or unmatched tasks intentionally use blue. |
 | A widget disappears during fullscreen video | Expected on the monitor whose taskbar is covered. A visible taskbar on another monitor should retain its widget. Auto-hidden taskbars also hide their widgets. |
 | The widget flickers on another monitor during fullscreen video | Use a build containing the fullscreen flicker fix. If it persists, report monitor layout, display scaling, video/browser details, and widget settings. |
 

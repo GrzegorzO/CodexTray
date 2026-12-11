@@ -7,6 +7,14 @@ All notable changes are documented here. This project follows
 
 ### Fixed
 
+- Pause agent animation immediately when either allowance is confirmed
+  exhausted, before the token-limit cue, while retaining actual task counts.
+  Missing windows, read errors, and monitor/display changes preserve the pause;
+  confirmed capacity resumes animation according to the saved preference.
+- Play portrait robot frames forward and backward at the ends, removing the
+  abrupt last-to-first jump. Sixteen source frames now form a 4.5-second cycle
+  at 150 ms per step without repeated endpoints. Draw folders and other project
+  badges behind running and finished agents so they do not cover the face.
 - Refresh quota every 10 seconds when the five-hour allowance has 5% or less
   remaining, including 0%, so the batteries track rapid exhaustion more closely.
   Successful readings above 5% (or without a five-hour window) restore the normal
@@ -22,6 +30,13 @@ All notable changes are documented here. This project follows
 
 ### Changed
 
+- Saved Bubble selections from earlier local portrait previews fall back to
+  Robot head; that style and its artwork are excluded from the bundled choices.
+  Other style selections retain their identities.
+- Agent icons are 10% larger and about two pixels lower at 100% display scaling;
+  gaps between adjacent slots are 13.5 logical units. Counts and badge positions
+  are retained. Rename the style picker to
+  **Agent icon style** and its animation switch to **Animate agent icon**.
 - One icon per task now keeps finished main-task shortcuts static at 40%
   opacity, including project badges, with a Finished tooltip and frozen runtime.
   Clicking opens and dismisses them across monitors; observed local unread-to-read
@@ -37,6 +52,14 @@ All notable changes are documented here. This project follows
 
 ### Added
 
+- Five animated robot portrait styles: Astra, Mimo, Forge, Reaper (chrome
+  endoskeleton), and Kite. Embedded transparent artwork plays sixteen
+  source frames forward/backward over 4.5 seconds with existing animation, synchronization, placement,
+  project badges, and finished shortcuts. Portraits retain their artwork colors;
+  project badges carry project colors. The loading-style picker now has larger
+  image thumbnails and a separate checkmark column for all sixteen choices.
+  The existing Robot head default and saved selections are preserved; the
+  display-mode menu now correctly marks One icon per task as the default.
 - Separate **Display → Token limit sound** for a 5-hour or weekly allowance
   reaching 0% remaining, with nine bundled choices, previews, an independent
   custom PCM WAV, and a silent default. Alerts follow quota refreshes, coalesce
@@ -81,8 +104,9 @@ All notable changes are documented here. This project follows
 - Saved counter visibility, animation, and far-left/far-right placement settings
   with right-side placement by default
 - Local activity diagnostics via `--print-activity` and a loading-style gallery
-- Fixed Large working-agent indicators (130% of the original size), with the
-  size submenu removed and earlier Small/Normal preferences ignored
+- Fixed working-agent layout with counts at 130% of the original size, icons
+  at 143%, wider slot spacing, the size submenu removed, and earlier
+  Small/Normal preferences ignored
 - One-icon-per-task mode with spaced icons growing outward on either side
 - Saved synchronization toggle for repeated icons, with staggered timing retained
   by default

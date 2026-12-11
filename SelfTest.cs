@@ -20,6 +20,7 @@ internal static class SelfTest
             VerifyAgentCompletionSounds();
             VerifyQuestionAlerts();
             VerifyTokenLimitAlerts();
+            VerifyQuotaAnimationPause();
             VerifyQuotaRefreshInterval();
             Task.Run(VerifyCompletionSoundGateAsync).GetAwaiter().GetResult();
             VerifyCustomCompletionSound();
@@ -28,6 +29,8 @@ internal static class SelfTest
             VerifyProjectColors();
             VerifyDesktopProjectIcons();
             VerifyAgentIndicator();
+            VerifyRobotPortraits();
+            VerifyProjectBadgeLayering();
             VerifyAgentPresentationFrame();
             VerifyWorkingTaskNavigation();
             VerifyWorkingTaskTooltip();
@@ -422,6 +425,7 @@ internal static class SelfTest
 
         var alert = new TokenLimitAlert();
         Assert(!alert.Observe(Snapshot(100, null)), "exhausted allowance on startup establishes a silent baseline");
+        Assert(alert.IsExhausted, "startup exhaustion still pauses animation even though its sound is silent");
         Assert(!alert.Observe(Snapshot(null, 101)), "a newly available exhausted allowance is also silent");
         Assert(!alert.Observe(Snapshot(null, null)) && !alert.Observe(Snapshot(100, 100)),
             "missing data does not re-arm an exhausted allowance");
@@ -439,6 +443,58 @@ internal static class SelfTest
         Assert(AgentCompletionSound.CustomTokenLimitSoundPath != AgentCompletionSound.CustomSoundPath &&
             AgentCompletionSound.CustomTokenLimitSoundPath != AgentCompletionSound.CustomQuestionSoundPath,
             "token-limit custom audio has its own managed file");
+    }
+
+    private static void VerifyQuotaAnimationPause()
+    {
+        using var menu = new ContextMenuStrip();
+        using var widget = new TaskbarWidgetForm(menu, Screen.PrimaryScreen ?? Screen.AllScreens.First(), loadSettings: false);
+        widget.ApplyAgentSettings(true, true, LoadingIconStyle.Astra, AgentIndicatorPosition.Right,
+            AgentIndicatorMode.RepeatedIcons);
+        widget.SetWorkingAgentCount(1);
+        widget.Visible = true;
+        var timer = (System.Windows.Forms.Timer)typeof(TaskbarWidgetForm).GetField("_animationTimer",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(widget)!;
+        var quota = new TokenLimitAlert();
+        Observe(99, 50);
+        Assert(timer.Enabled, "available quota allows active task animation");
+        var activeWidth = widget.AgentCounterWidth;
+        Observe(100, 50);
+        Assert(!timer.Enabled && widget.AnimateAgentCounter && widget.AgentCounterWidth == activeWidth,
+            "exhaustion immediately stops animation while preserving the saved preference and live task slot");
+        Assert(widget.AgentAnimationPhase(0) == widget.AgentAnimationPhase(1000),
+            "unrelated paints keep the same paused agent frame despite advancing wall-clock time");
+        widget.SetError("Synthetic quota read failure");
+        Assert(!timer.Enabled, "quota read errors preserve the animation pause");
+        // Settings, activity refreshes, and missing quota must not restart a
+        // timer whose task's stop event has not arrived yet.
+        Observe(null, 50);
+        widget.ApplyAgentSettings(true, true, LoadingIconStyle.Arc, AgentIndicatorPosition.Left,
+            AgentIndicatorMode.IconAndNumber);
+        widget.SetWorkingAgentCount(2);
+        Assert(!timer.Enabled && quota.IsExhausted, "partial reads and UI/activity changes preserve the exhaustion pause");
+        Observe(0, 100);
+        Assert(!timer.Enabled, "weekly exhaustion keeps animation paused after the five-hour window resets");
+        Observe(0, null);
+        Assert(!timer.Enabled, "a missing weekly window does not fabricate recovery");
+        Observe(0, 25);
+        Assert(timer.Enabled, "fresh available readings resume animation for still-running tasks");
+        Assert(widget.AgentAnimationPhase(0) != widget.AgentAnimationPhase(1000),
+            "quota recovery advances the displayed phase again");
+        widget.ApplyAgentSettings(true, false, LoadingIconStyle.Astra, AgentIndicatorPosition.Right);
+        Observe(100, 25);
+        Observe(0, 25);
+        Assert(!timer.Enabled && !widget.AnimateAgentCounter, "quota recovery preserves a user's disabled-animation preference");
+        widget.Visible = false;
+
+        void Observe(int? fiveHour, int? weekly)
+        {
+            var snapshot = new UsageSnapshot(fiveHour is { } five ? new UsageWindow(five, 300, null) : null,
+                weekly is { } week ? new UsageWindow(week, 10080, null) : null, null);
+            quota.Observe(snapshot);
+            widget.SetAgentQuotaExhausted(quota.IsExhausted);
+            widget.SetSnapshot(snapshot);
+        }
     }
 
     private static async Task VerifyCompletionSoundGateAsync()
@@ -950,7 +1006,7 @@ internal static class SelfTest
                                 graphics.Restore(state);
                             }
                         }
-                        AssertSamePixels(expected, actual, "per-task colors follow their icons on either side in every style");
+                        AssertSamePixels(expected, actual, $"per-task colors follow their icons: {style}, {side}, badges={showMarkers}, colors={colorLoadingIcons}");
                     }
 
         using var neutral = new Bitmap(60, 42);
@@ -1062,14 +1118,15 @@ internal static class SelfTest
             return true;
         }
 
-        static void AssertSamePixels(Bitmap expected, Bitmap actual, string message)
-        {
-            for (var x = 0; x < expected.Width; x++)
-                for (var y = 0; y < expected.Height; y++)
-                {
-                    Assert(expected.GetPixel(x, y) == actual.GetPixel(x, y), message);
-                }
-        }
+    }
+
+    private static void AssertSamePixels(Bitmap expected, Bitmap actual, string message)
+    {
+        for (var x = 0; x < expected.Width; x++)
+            for (var y = 0; y < expected.Height; y++)
+            {
+                Assert(expected.GetPixel(x, y) == actual.GetPixel(x, y), $"{message} at {x},{y}: {expected.GetPixel(x, y)} vs {actual.GetPixel(x, y)}");
+            }
     }
 
     private static void VerifyDesktopProjectIcons()
@@ -1146,7 +1203,7 @@ internal static class SelfTest
     private static void VerifyAgentIndicator()
     {
         var loadingStyles = Enum.GetValues<LoadingIconStyle>();
-        Assert(loadingStyles.Length == 11, "eleven loading icon choices including robot head");
+        Assert(loadingStyles.Length == 16, "sixteen agent icon choices including five portrait robots");
         foreach (var style in loadingStyles)
         {
             using var firstFrame = new Bitmap(60, 32);
@@ -1523,18 +1580,27 @@ internal static class SelfTest
 
     private static void VerifyAgentModes()
     {
-        Assert(AgentIndicatorRenderer.Scale == 1.3f, "all working-agent icons use the former large size");
+        Assert(AgentIndicatorRenderer.Scale == 1.3f, "counts retain the former large scale");
         Assert(WidgetSettings.ParseEnum<AgentIndicatorMode>("invalid", AgentIndicatorMode.IconAndNumber) == AgentIndicatorMode.IconAndNumber,
             "existing installations keep icon and number");
         Assert(AgentIndicatorRenderer.IconXFor(0, 2, AgentIndicatorPosition.Right) == AgentIndicatorRenderer.IconXFor(0, 1, AgentIndicatorPosition.Right),
             "right-side additional icons grow right");
-        Assert(AgentIndicatorRenderer.IconXFor(1, 2, AgentIndicatorPosition.Right) > AgentIndicatorRenderer.IconXFor(0, 2, AgentIndicatorPosition.Right),
-            "right-side icons have positive spacing");
+        Assert(AgentIndicatorRenderer.IconXFor(1, 2, AgentIndicatorPosition.Right) - AgentIndicatorRenderer.IconXFor(0, 2, AgentIndicatorPosition.Right) == 33.5f,
+            "adjacent agents reserve a 20-unit slot plus 75% of the previous 18-unit gap without rounding the half unit");
         Assert(Math.Abs((AgentIndicatorRenderer.IconXFor(0, 2, AgentIndicatorPosition.Left) * AgentIndicatorRenderer.Scale - AgentIndicatorRenderer.WidthFor(2, mode: AgentIndicatorMode.RepeatedIcons)) -
             (AgentIndicatorRenderer.IconXFor(0, 1, AgentIndicatorPosition.Left) * AgentIndicatorRenderer.Scale - AgentIndicatorRenderer.WidthFor(1, mode: AgentIndicatorMode.RepeatedIcons))) < 0.001f,
             "left-side nearest icon remains anchored to controls");
         Assert(AgentIndicatorRenderer.IconXFor(1, 2, AgentIndicatorPosition.Left) < AgentIndicatorRenderer.IconXFor(0, 2, AgentIndicatorPosition.Left),
             "left-side additional icons grow left");
+        foreach (var side in Enum.GetValues<AgentIndicatorPosition>())
+        {
+            var first = AgentIndicatorRenderer.IconXFor(0, 2, side);
+            var second = AgentIndicatorRenderer.IconXFor(1, 2, side);
+            var midpoint = (Math.Min(first, second) + 25 + Math.Max(first, second) - 4) / 2;
+            Assert(AgentIndicatorRenderer.TaskIndexAt(new Point((int)Math.Round(midpoint * AgentIndicatorRenderer.Scale), 21),
+                new Rectangle(0, 0, AgentIndicatorRenderer.WidthFor(2, AgentIndicatorMode.RepeatedIcons), 42), 2, side) == -1,
+                "the wider gap between agents does not navigate to either neighboring task");
+        }
 
         using var menu = new ContextMenuStrip();
         using var widget = new TaskbarWidgetForm(menu, Screen.PrimaryScreen ?? Screen.AllScreens.First(), loadSettings: false);
@@ -1556,35 +1622,164 @@ internal static class SelfTest
         // including the gap, with no number painted into the remaining space.
         foreach (var side in Enum.GetValues<AgentIndicatorPosition>())
             foreach (var synchronized in new[] { false, true })
+                foreach (var style in Enum.GetValues<LoadingIconStyle>())
+                {
+                    var width = AgentIndicatorRenderer.WidthFor(2, AgentIndicatorMode.RepeatedIcons);
+                    using var actual = new Bitmap(width, 42);
+                    using var expected = new Bitmap(width, 42);
+                    using (var graphics = Graphics.FromImage(actual))
+                    {
+                        AgentIndicatorRenderer.Draw(graphics, new Rectangle(0, 0, width, 42), 2, style, 0.25f,
+                            AgentIndicatorMode.RepeatedIcons, side, synchronized);
+                    }
+                    using (var graphics = Graphics.FromImage(expected))
+                    {
+                        for (var index = 0; index < 2; index++)
+                        {
+                            // Draw a normal single icon into a clipped area excluding its count.
+                            var state = graphics.Save();
+                            var x = (AgentIndicatorRenderer.IconXFor(index, 2, side) - 6) * AgentIndicatorRenderer.Scale;
+                            graphics.TranslateTransform(x, 0);
+                            graphics.SetClip(new RectangleF(0, 0, 26 * AgentIndicatorRenderer.Scale, 42));
+                            AgentIndicatorRenderer.Draw(graphics, new Rectangle(0, 0, 42, 42), 1,
+                                style, synchronized ? 0.25f : 0.25f + index * 0.08f);
+                            graphics.Restore(state);
+                        }
+                    }
+                    for (var x = 0; x < width; x++)
+                        for (var y = 0; y < 42; y++)
+                        {
+                            Assert(actual.GetPixel(x, y) == expected.GetPixel(x, y),
+                                "repeated mode draws the selected synchronized or staggered icon phases without a number");
+                        }
+                }
+    }
+
+    private static void VerifyRobotPortraits()
+    {
+        Assert((int)LoadingIconStyle.Robot == 10, "existing loading style numeric values stay compatible");
+        Assert((int)LoadingIconStyle.Kite == 16 && WidgetSettings.ParseEnum("16", LoadingIconStyle.Robot) == LoadingIconStyle.Kite,
+            "removing a style preserves Kite's saved numeric identity");
+        Assert(WidgetSettings.ParseEnum("Bubble", LoadingIconStyle.Robot) == LoadingIconStyle.Robot &&
+            WidgetSettings.ParseEnum("15", LoadingIconStyle.Robot) == LoadingIconStyle.Robot,
+            "removed portrait settings fall back to Robot head by name and numeric ID");
+        Assert(!typeof(RobotPortraits).Assembly.GetManifestResourceNames()
+            .Any(name => name.EndsWith(".bubble.png", StringComparison.OrdinalIgnoreCase)),
+            "removed portrait artwork is absent from the bundled resources");
+        Assert(RobotPortraits.FrameIndex(0) == 0 && RobotPortraits.FrameIndex(0.5f) == 15 &&
+            RobotPortraits.FrameIndex(0.999f) == 1 && RobotPortraits.FrameIndex(1) == 0,
+            "portrait playback reverses at the last frame and approaches the first without a jump");
+        var playback = Enumerable.Range(0, RobotPortraits.PlaybackFrameCount)
+            .Select(step => RobotPortraits.FrameIndex((step + 0.25f) / RobotPortraits.PlaybackFrameCount)).ToArray();
+        Assert(playback.Distinct().Count() == 16 && playback.Count(frame => frame == 0) == 1 &&
+            playback.Count(frame => frame == 15) == 1, "ping-pong playback visits every frame without holding the endpoints twice");
+        for (var step = 0; step < playback.Length; step++)
+        {
+            Assert(Math.Abs(playback[(step + 1) % playback.Length] - playback[step]) == 1,
+                "every portrait transition, including both turnarounds and the loop seam, uses adjacent frames");
+        }
+        foreach (var style in Enum.GetValues<LoadingIconStyle>().Where(RobotPortraits.Contains))
+        {
+            Assert(AgentIndicatorRenderer.CycleDuration(style) == 4500, "forward/reverse portrait loops keep each frame at 150 ms");
+            Assert(WidgetSettings.ParseEnum(style.ToString(), LoadingIconStyle.Robot) == style,
+                "portrait selection round-trips through named settings");
+            for (var index = 0; index < RobotPortraits.FrameCount; index++)
             {
-                var width = AgentIndicatorRenderer.WidthFor(2, AgentIndicatorMode.RepeatedIcons);
-                using var actual = new Bitmap(width, 42);
-                using var expected = new Bitmap(width, 42);
-                using (var graphics = Graphics.FromImage(actual))
-                {
-                    AgentIndicatorRenderer.Draw(graphics, new Rectangle(0, 0, width, 42), 2, LoadingIconStyle.Robot, 0.25f,
-                        AgentIndicatorMode.RepeatedIcons, side, synchronized);
-                }
-                using (var graphics = Graphics.FromImage(expected))
-                {
-                    for (var index = 0; index < 2; index++)
+                using var frame = new Bitmap(128, 128);
+                using var graphics = Graphics.FromImage(frame);
+                RobotPortraits.Draw(graphics, new RectangleF(0, 0, 128, 128), style,
+                    (index + 0.25f) / RobotPortraits.PlaybackFrameCount);
+                var opaque = 0;
+                for (var y = 0; y < 128; y++)
+                    for (var x = 0; x < 128; x++)
                     {
-                        // Draw a normal single icon into a clipped area excluding its count.
-                        var state = graphics.Save();
-                        var x = (AgentIndicatorRenderer.IconXFor(index, 2, side) - 6) * AgentIndicatorRenderer.Scale;
-                        graphics.TranslateTransform(x, 0);
-                        graphics.SetClip(new RectangleF(0, 0, 26 * AgentIndicatorRenderer.Scale, 42));
-                        AgentIndicatorRenderer.Draw(graphics, new Rectangle(0, 0, 42, 42), 1,
-                            LoadingIconStyle.Robot, synchronized ? 0.25f : 0.25f + index * 0.08f);
-                        graphics.Restore(state);
+                        var alpha = frame.GetPixel(x, y).A;
+                        if (alpha >= 192) { opaque++; }
+                        if (x < 4 || x >= 124 || y < 4 || y >= 124)
+                        {
+                            Assert(alpha == 0, "all portrait frames have transparent padding without a matte or adjacent-frame bleed");
+                        }
                     }
+                Assert(opaque > 1000, "every embedded portrait frame contains visible artwork");
+            }
+            using var original = new Bitmap(64, 42);
+            using var colored = new Bitmap(64, 42);
+            using (var graphics = Graphics.FromImage(original))
+            {
+                AgentIndicatorRenderer.Draw(graphics, new Rectangle(0, 0, 64, 42), 1, style, 0.25f,
+                    AgentIndicatorMode.RepeatedIcons, projectColors: [Color.Red], colorLoadingIcons: false);
+            }
+            using (var graphics = Graphics.FromImage(colored))
+            {
+                AgentIndicatorRenderer.Draw(graphics, new Rectangle(0, 0, 64, 42), 1, style, 0.25f,
+                    AgentIndicatorMode.RepeatedIcons, projectColors: [Color.Red], colorLoadingIcons: true);
+            }
+            AssertSamePixels(original, colored, "project coloring preserves the portrait's original materials and eye colors");
+        }
+
+        LoadingIconStyle? selected = null;
+        using var menu = new AgentIconStyleMenu(LoadingIconStyle.Astra, style => selected = style);
+        Assert(menu.Text == "Agent icon style", "style picker uses the agent icon label");
+        var dropDown = (ToolStripDropDownMenu)menu.DropDown;
+        Assert(dropDown.ShowImageMargin && dropDown.ShowCheckMargin,
+            "menu checkmarks and thumbnails use separate columns");
+        var choices = menu.DropDownItems.OfType<ToolStripMenuItem>().ToArray();
+        Assert(choices.Length == 16 && choices.Count(item => item.Checked) == 1,
+            "style picker includes every style with one initial selection");
+        foreach (var choice in choices)
+        {
+            Assert(choice.Image is Bitmap { Width: 32, Height: 32 }, "each style has a 32-pixel thumbnail");
+        }
+        var kite = choices.Single(item => Equals(item.Tag, LoadingIconStyle.Kite));
+        kite.PerformClick();
+        Assert(selected == LoadingIconStyle.Kite && kite.Checked && choices.Count(item => item.Checked) == 1,
+            "choosing a thumbnail updates the selection and invokes the widget setting callback");
+    }
+
+    private static void VerifyProjectBadgeLayering()
+    {
+        // Force the built-in folder so this overlap check does not depend on
+        // whichever Codex Desktop assets happen to be installed on a machine.
+        var marker = new ProjectMarker("self-test-layering-folder");
+        foreach (var style in new[] { LoadingIconStyle.Robot, LoadingIconStyle.Astra })
+            foreach (var scale in new[] { 1f, 2f })
+            {
+                using var head = Render(false, false);
+                using var badge = new Bitmap(head.Width, head.Height);
+                using (var graphics = Graphics.FromImage(badge))
+                {
+                    graphics.ScaleTransform(scale, scale);
+                    graphics.TranslateTransform(0, 21);
+                    graphics.ScaleTransform(AgentIndicatorRenderer.Scale, AgentIndicatorRenderer.Scale);
+                    ProjectMarkerRenderer.Draw(graphics, new RectangleF(20, -14, 12, 12), marker, Color.Magenta);
                 }
-                for (var x = 0; x < width; x++)
-                    for (var y = 0; y < 42; y++)
-                    {
-                        Assert(actual.GetPixel(x, y) == expected.GetPixel(x, y),
-                            "repeated mode draws the selected synchronized or staggered icon phases without a number");
-                    }
+                foreach (var finished in new[] { false, true })
+                {
+                    using var plain = Render(false, finished);
+                    using var withBadge = Render(true, finished);
+                    var overlaps = 0;
+                    for (var y = 0; y < head.Height; y++)
+                        for (var x = 0; x < head.Width; x++)
+                        {
+                            if (head.GetPixel(x, y).A != 255 || badge.GetPixel(x, y).A == 0) { continue; }
+                            overlaps++;
+                            Assert(plain.GetPixel(x, y) == withBadge.GetPixel(x, y),
+                                "opaque agent pixels cover the folder in running and uniformly faded finished icons");
+                        }
+                    Assert(overlaps > 0, "badge layering regression checks pixels where folder and agent actually overlap");
+                }
+
+                Bitmap Render(bool showBadge, bool finished)
+                {
+                    var image = new Bitmap((int)(64 * scale), (int)(42 * scale));
+                    using var graphics = Graphics.FromImage(image);
+                    graphics.ScaleTransform(scale, scale);
+                    AgentIndicatorRenderer.Draw(graphics, new Rectangle(0, 0, 64, 42), 1, style, 0.25f,
+                        AgentIndicatorMode.RepeatedIcons, projectColors: [Color.Magenta],
+                        projectMarkers: showBadge ? [marker] : null, colorLoadingIcons: false,
+                        finishedTasks: [finished]);
+                    return image;
+                }
             }
     }
 

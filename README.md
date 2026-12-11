@@ -29,7 +29,8 @@ use unreleased features; check the changelog when using a release archive.
 - Optional percentages and left- or right-side labels
 - Percentages centered in, or placed to the left or right of, the batteries
 - Left, right, or per-monitor custom taskbar placement
-- Live main-task activity with eleven loading-icon styles, including an
+- Live main-task activity with sixteen loading-icon styles, including five
+  animated robot portraits with image thumbnails in the style menu and an
   animated robot head; finished per-task icons remain faded until acknowledged
 - Optional sounds when main tasks stop, with nine bundled choices and a minimum runtime
 - Separate question alerts with six Hmm/Huh voice clips, previews, and custom WAV support
@@ -115,12 +116,12 @@ Right-click either the taskbar widget or notification-area icon:
 | **Display → Percentage position** | Left, centered, or right with collision-free label spacing |
 | **Display → Token limit sound** | None (default), nine bundled sounds, or a separate custom PCM WAV; alert once when either allowance reaches 0% remaining |
 | **Display → Working agents → Show counter when working** | Enable or disable the activity indicator (enabled by default) |
-| **Display → Working agents → Loading icon style** | Eleven activity-icon styles; Robot head by default |
+| **Display → Working agents → Agent icon style** | Sixteen activity-icon styles with image thumbnails; Robot head by default |
 | **Display → Working agents → Counter position** | Right of all controls (default) or left of all controls |
 | **Display → Working agents → Display mode** | One icon per task (default), retaining faded finished icons, or icon and running-task number |
-| **Display → Working agents → Animate loading icon** | Enabled by default; turn off for a static icon |
+| **Display → Working agents → Animate agent icon** | Enabled by default; turn off for a static icon |
 | **Display → Working agents → Synchronize icon animations** | Off by default (staggered timing); enable to animate repeated icons together |
-| **Display → Working agents → Use project colors** | On by default; available in One icon per task mode to color each icon by its task's project |
+| **Display → Working agents → Use project colors** | On by default; available in One icon per task mode to color native icons by project; robot portraits retain their artwork colors |
 | **Display → Working agents → Show project icon** | On by default; add a small project-colored badge at the upper-right of each task icon, independently of loading-icon coloring |
 | **Display → Working agents → Completion sound** | None (default), nine bundled sounds, or your own PCM WAV via **Choose custom WAV file...**; selecting a sound previews it |
 | **Display → Working agents → Question sound** | None (default), six Hmm/Huh voice clips, or a separate custom WAV; alert once for a new structured question prompt |
@@ -220,6 +221,19 @@ name; CLI workspaces fall back to the folder name and projectless tasks show
 
 ![Working-agent loading icon choices](docs/images/working-agents-gallery.png)
 
+**Agent icon style** includes five animated portraits: **Astra**, **Mimo**,
+**Forge**, **Reaper** (chrome endoskeleton), and **Kite**. The picker
+shows a static image beside every name, with a separate selection checkmark.
+The portraits play their sixteen frames forward and backward over 4.5 seconds,
+reversing at the ends instead of jumping from the last frame to the first. They
+follow the animation and synchronization switches, and fade to a static frame when
+finished. All artwork is embedded and works offline; no image-generation service
+is contacted by the app. The existing **Robot head** remains the default.
+
+![Static synthetic portrait previews on dark and light taskbars](docs/images/robot-portraits-gallery.png)
+
+![Static image preview of the loading-icon style menu](docs/images/loading-icon-menu.png)
+
 The activity indicator shows an icon and the number of in-progress main Codex
 tasks. Subagents and background helpers are excluded, so one main task with
 several workers still shows `1`. Factory-dispatched workers share an active
@@ -230,9 +244,16 @@ completion or interruption. The indicator is vertically
 centered beside the full battery, label, and percentage group. In **Icon and number**
 mode, both the icon and count disappear at zero. Turning off animation
 keeps the selected icon static.
-Working-agent icons, count, and spacing use the former Large size (130% of the
-original). This fixed size also applies to existing installations; earlier size
-preferences are ignored and there is no size submenu. The usage batteries keep
+Confirmed exhaustion of either token allowance also pauses agent animation
+immediately, before the limit sound plays. Icons and counts still follow actual
+task lifecycle events, which may arrive later. Missing quota windows and read
+errors preserve the pause; fresh readings confirming the exhausted allowances
+have capacity resume animation if it is enabled in your preferences.
+Agent icons are 10% larger than the former Large icons and sit about two pixels
+lower, leaving more room above for project badges. Repeated agents use wider
+spacing than the original layout; count text retains the former Large scale
+(130% of the original). This fixed layout also applies to existing installations;
+earlier size preferences are ignored and there is no size submenu. The usage batteries keep
 their existing size. In **One icon per task** mode, two main tasks show two icons
 with no number. Additional icons extend rightward on the right side and leftward
 on the left side. The battery group stays anchored while space is available;
@@ -244,12 +265,15 @@ timing. The preference is saved and takes effect immediately.
 In **One icon per task** mode, enable **Use project colors** to use each main
 task's Codex project color. Tasks in the same project share a color. Colors stay
 with their task when icons expand on either side and refresh after a project is
-recolored. Tasks without a resolvable custom project color keep the usual blue.
-Icon-and-number mode keeps its usual color.
+recolored. Native icons without a resolvable custom project color keep the usual
+blue. The five portrait styles preserve their original materials and eye colors;
+enable **Show project icon** to see project colors in their badges.
+Icon-and-number mode keeps the selected style's usual colors.
 
-Enable **Show project icon** to add the project's selected marker at the upper-right
-of each repeated loading icon. This separate switch works with **Use project
-colors** on or off: the badge always uses the project color (usual blue when no
+Enable **Show project icon** to place the project's selected marker behind the
+upper-right of each repeated agent icon. The agent covers overlapping parts of
+the marker, including folders, so its face stays visible. This separate switch
+works with **Use project colors** on or off: the badge always uses the project color (usual blue when no
 custom color is available). Badges stay still while the loading icons animate.
 Named badges use the installed Codex Desktop app's vector shapes with transparent
 backgrounds; built-in drawings cover unavailable or unsupported desktop assets.
@@ -285,7 +309,7 @@ Ordinary questions in chat text and approval requests are not detected.
 ![Project badges with blue and project-colored loading icons](docs/images/project-icons-gallery.png)
 
 These galleries are static previews. See the [working-agent guide](docs/working-agents.md)
-for every default, all eleven icon styles, compatibility details, and troubleshooting.
+for every default, all sixteen icon styles, compatibility details, and troubleshooting.
 Fullscreen video hides the widget only on the monitor whose taskbar is covered;
 widgets on other visible taskbars should remain steady.
 
@@ -362,14 +386,15 @@ The local file format is a Codex implementation detail and can change between
 versions; no minimum compatible Codex version has been established. If the files
 are missing or incompatible, an absent indicator does not prove all agents are idle.
 The monitor reads locally on a background thread and sends no model requests.
-Animation runs only while a visible widget has a nonzero count.
+Animation runs only while a visible widget has a nonzero count and no allowance
+is known to be exhausted.
 Project names, coloring, badges, and factory-controller matching additionally
 read Codex Desktop's local `.codex-global-state.json`. Finished-icon dismissal
 also observes its versioned local unread-thread flags. It uses task-project
 assignments, workspace hints, and project roots. Project names are resolved even
 with colors and badges off. This desktop state format can change too;
-unavailable mappings use workspace folder names and the normal blue and keep
-standalone factory workers visible.
+unavailable mappings use workspace folder names and default native-icon/badge
+colors, retain portrait artwork, and keep standalone factory workers visible.
 
 CodexTray checks `CODEXTRAY_CODEX_PATH`, then `PATH`, then the Codex Desktop
 installation below `%LOCALAPPDATA%\OpenAI\Codex\bin`.

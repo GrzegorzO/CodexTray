@@ -46,10 +46,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ToolStripMenuItem _synchronizeAgentsItem;
     private readonly ToolStripMenuItem _projectColorsItem;
     private readonly ToolStripMenuItem _projectIconsItem;
-    private readonly Dictionary<LoadingIconStyle, ToolStripMenuItem> _agentStyleItems = [];
     private readonly Dictionary<AgentIndicatorPosition, ToolStripMenuItem> _agentPositionItems = [];
     private readonly Dictionary<AgentIndicatorMode, ToolStripMenuItem> _agentModeItems = [];
-    private readonly List<Bitmap> _agentMenuImages = [];
     private int _workingAgentCount;
     private IReadOnlyList<WorkingTask> _workingTasks = Array.Empty<WorkingTask>();
     private bool _readingActivity;
@@ -259,7 +257,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             ApplyAgentSettings();
             _ = RefreshActivityAsync();
         };
-        _animateAgentsItem = new ToolStripMenuItem("Animate loading icon")
+        _animateAgentsItem = new ToolStripMenuItem("Animate agent icon")
         {
             Checked = WidgetSettings.AnimateAgentCounter,
             CheckOnClick = true
@@ -288,7 +286,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             Checked = WidgetSettings.UseProjectColors,
             CheckOnClick = true,
             Enabled = WidgetSettings.SelectedAgentIndicatorMode == AgentIndicatorMode.RepeatedIcons,
-            ToolTipText = "Use each main task's Codex project color in One icon per task mode."
+            ToolTipText = "Color native icons by project in One icon per task mode. Portrait robots keep their artwork colors; their badges show project colors."
         };
         _projectColorsItem.Click += (_, _) =>
         {
@@ -302,7 +300,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             Checked = WidgetSettings.ShowProjectIcons,
             CheckOnClick = true,
             Enabled = WidgetSettings.SelectedAgentIndicatorMode == AgentIndicatorMode.RepeatedIcons,
-            ToolTipText = "Show a small project-colored marker at the upper-right of each task icon."
+            ToolTipText = "Show a small project-colored marker behind the upper-right of each agent icon."
         };
         _projectIconsItem.Click += (_, _) =>
         {
@@ -311,37 +309,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _ = RefreshActivityAsync();
         };
         agentMenu.DropDownItems.Add(_projectIconsItem);
-        var loadingStyleMenu = new ToolStripMenuItem("Loading icon style");
-        foreach (var style in Enum.GetValues<LoadingIconStyle>())
+        var loadingStyleMenu = new AgentIconStyleMenu(WidgetSettings.SelectedLoadingIconStyle, style =>
         {
-            var image = new Bitmap(24, 24);
-            using (var graphics = Graphics.FromImage(image))
-            {
-                AgentIndicatorRenderer.Draw(graphics, new Rectangle(0, 0, 48, 24), 1, style, 0.25f);
-            }
-            _agentMenuImages.Add(image);
-            var item = new ToolStripMenuItem(AgentIndicatorRenderer.Title(style), image)
-            {
-                Checked = WidgetSettings.SelectedLoadingIconStyle == style
-            };
-            item.Click += (_, _) =>
-            {
-                WidgetSettings.SelectedLoadingIconStyle = style;
-                foreach (var pair in _agentStyleItems)
-                {
-                    pair.Value.Checked = pair.Key == style;
-                }
-                ApplyAgentSettings();
-            };
-            _agentStyleItems.Add(style, item);
-            loadingStyleMenu.DropDownItems.Add(item);
-        }
+            WidgetSettings.SelectedLoadingIconStyle = style;
+            ApplyAgentSettings();
+        });
         agentMenu.DropDownItems.Add(loadingStyleMenu);
         var agentModeMenu = new ToolStripMenuItem("Display mode");
         foreach (var mode in Enum.GetValues<AgentIndicatorMode>())
         {
             var item = new ToolStripMenuItem(mode == AgentIndicatorMode.IconAndNumber
-                ? "Icon and number (default)" : "One icon per task")
+                ? "Icon and number" : "One icon per task (default)")
             {
                 Checked = WidgetSettings.SelectedAgentIndicatorMode == mode
             };
@@ -640,7 +618,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
             var newSnapshot = await CodexRateLimitClient.ReadAsync(_shutdown.Token);
             if (_shutdown.IsCancellationRequested) { return null; }
             // Observe even while muted so enabling a cue does not replay an old limit.
-            if (_tokenLimitAlert.Observe(newSnapshot))
+            var limitReached = _tokenLimitAlert.Observe(newSnapshot);
+            // Present the paused agent frame before a limit cue can play. Task
+            // lifecycle events can lag behind quota exhaustion by many seconds.
+            foreach (var widget in _widgets)
+            {
+                widget.SetAgentQuotaExhausted(_tokenLimitAlert.IsExhausted);
+            }
+            if (limitReached)
             {
                 // Also invalidate a pending completion if the regular refresh got here first.
                 _completionSoundGate.SuppressPendingCompletion();
@@ -889,6 +874,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         foreach (var screen in Screen.AllScreens)
         {
             var widget = new TaskbarWidgetForm(menu, screen);
+            widget.SetAgentQuotaExhausted(_tokenLimitAlert.IsExhausted);
             widget.DetailsRequested += ShowDetails;
             widget.WorkingTaskRequested += OpenWorkingTask;
             widget.PlacementCustomized += (_, _) => UpdatePlacementChecks();
@@ -936,10 +922,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _currentIcon?.Dispose();
         _activityTimer.Dispose();
         _completionSound.Dispose();
-        foreach (var image in _agentMenuImages)
-        {
-            image.Dispose();
-        }
         _menu.Dispose();
         ExitThread();
     }
